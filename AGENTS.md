@@ -10,7 +10,7 @@ There is no package manifest. The engine owns the tooling, so tests run from an 
 | --- | --- |
 | Lint | none |
 | Types | none |
-| Tests | `cd ~/code/orchestrator && .venv/bin/python -m pytest <this-worktree>/config/tests -q` (the CI gate); `bash config/tests/*.sh` is advisory (some fail today) |
+| Tests | `cd ~/code/orchestrator && .venv/bin/python -m pytest <this-worktree>/config/tests -q` (the CI gate); `for f in config/tests/*.sh; do bash "$f"; done` is advisory (some fail today) |
 | Validate a recipe | `orchestrator validate-workflow --json` on a file in `config/workflows/` |
 | Smoke a pull | `orchestrator config pull "$PWD" smoke-test --repo .tmp/<dir>`, then `orchestrator doctor` there |
 | Canary | `canary/run.sh` (runs every `run:` step against a throwaway git fixture; needs `PyYAML` and an engine checkout via `ORCHESTRATOR_ENGINE_SRC`) |
