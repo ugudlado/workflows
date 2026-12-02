@@ -1,130 +1,88 @@
-# AGENTS.md
+# Working on workflows (for agents)
 
-Guidance for agents editing **workflows** and for installing it into a
-consumer repo via the orchestrator CLI.
+workflows is a content pack for the [orchestrator](https://github.com/ugudlado/orchestrator) engine: workflow recipes (`feature`, `bugfix`, `dev`, `ask`, `research`, `learn`), step contracts, and step-owned adapters (`SKILL.md` charters plus scenarios and metrics). The repo is mostly YAML, Markdown and shell scripts, with a pytest suite that runs against an engine checkout. Portable role skills live in `ugudlado/agent-skills`, not here. [README.md](README.md) is the full guide (layout, tool bindings, protocol v2, install into a consumer repo, plugin publishing).
 
----
+## Commands
 
-## What this repo is
+There is no package manifest. The engine owns the tooling, so tests run from an orchestrator checkout (`~/code/orchestrator`, `uv sync --extra dev` once).
 
-Pack source for [orchestrator](https://github.com/ugudlado/orchestrator):
-workflow schemas, step contracts, and **step-owned workflow adapters**
-(`SKILL.md` + scenarios). Portable role skills live separately in
-[skills](https://github.com/ugudlado/skills).
+| What | Command |
+| --- | --- |
+| Lint | none |
+| Types | none |
+| Tests | `cd ~/code/orchestrator && .venv/bin/python -m pytest <this-worktree>/config/tests -q` (the CI gate); `for f in config/tests/*.sh; do bash "$f"; done` is advisory (some fail today) |
+| Validate a recipe | `orchestrator validate-workflow --json` on a file in `config/workflows/` |
+| Smoke a pull | `orchestrator config pull "$PWD" smoke-test --repo .tmp/<dir>`, then `orchestrator doctor` there |
+| Canary | `canary/run.sh` (runs every `run:` step against a throwaway git fixture; needs `PyYAML` and an engine checkout via `ORCHESTRATOR_ENGINE_SRC`) |
+| Build / Dev | none (releases build plugins with `orchestrator pack`, see README) |
 
----
+## Read before you change
 
-## Source layout
+- **What it is for and its rules:** [PRODUCT.md](PRODUCT.md).
+- **How it's built (pack layout, step contracts, bindings, models, release):** [docs/architecture.md](docs/architecture.md).
+- **Decisions, upkeep log and known gaps:** [docs/setup-notes.md](docs/setup-notes.md).
+- **Driver protocol details for scenario learning and artifacts:** [config/DRIVER.md](config/DRIVER.md). Model routing: `config/models.yaml`. Tool bindings: `config/bindings.example.yaml`.
 
-```text
-workflows/
-  config/
-    workflows/*.yaml          # feature, bugfix, complete, …
-    steps/<id>/
-      contract.yaml           # prompt: SKILL.md  |  run: script.sh
-      SKILL.md                 # thin workflow adapter
-      metrics.md
-      scenarios/
-      …
-    lib/
-    models.yaml
-  skills/<alias> → ../config/steps/<id>   # compat symlinks for IDEs
-  AGENTS.md                   # this file (CLAUDE.md → symlink)
-```
+## Rules
 
-Portable role skills live in the sibling
-[skills](https://github.com/ugudlado/skills) repo and are installed through the
-machine-wide skill catalog. Each role step's `SKILL.md` is a regular, thin
-adapter that explicitly tells the agent to read the needed installed skill,
-then binds its named result to workflow files and completion status. Do not use
-`extends` and do not duplicate portable role rules here. Alias map:
-designer=design, code-reviewer=code-review, design-reviewer=design-review,
-developer=implement, ux-designer=ux-design, ux-reviewer=ux-critique;
-explore+diagnose share explorer; learn keeps its name.
-Install and update instructions for the skills themselves are in the
-skills-repo README — not duplicated here. Top-level `skills/` only
-mirrors steps.
+- CI (`.github/workflows/ci.yml`) clones the engine (`ORCHESTRATOR_REF`) and runs the pytest suite in `config/tests`; the shell tests are non-blocking. A nightly canary and a tag-triggered plugin publish also exist. Run the pytest suite locally before you push or merge.
+- Agent steps keep `prompt: SKILL.md` colocated with their charter, metrics and scenarios. Script steps use `run: script.sh` (or shared `config/lib/…`) with no fake prompt. Workflow YAML lists step ids only; contracts live in `config/steps/<id>/contract.yaml`. Don't use `extends`, and don't copy portable role rules into a step: the adapter tells the agent to read the installed role skill and binds its result to workflow files.
+- Step model choice lives in `config/models.yaml` (`step_models`), never in a contract's `model:` (the engine rejects it).
+- `skills/<alias>` are tracked compat symlinks to `config/steps/<id>`; keep them in step when a step is renamed. Role aliases: designer=design, code-reviewer=code-review, design-reviewer=design-review, developer=implement, ux-designer=ux-design, ux-reviewer=ux-critique; explore and diagnose share explorer; learn keeps its name.
+- GEPA run output (`**/runs/`) is git-ignored; don't commit it or rely on it in contracts.
+- Do smoke tests in the repo's git-ignored `.tmp/`. A remote `config pull` runs this pack's shell scripts against the target tree, so keep scripts free of destructive side effects and secrets.
 
----
+<!-- shared-rules:start v=246e2137 (synced from Hawkeye skills/project-setup/agent-files/shared-rules.md; edit it there) -->
+## Shared rules (every project)
 
-## Install into a consumer repo
-
-```bash
-uv tool install git+https://github.com/ugudlado/orchestrator.git
-cd <consumer-repo>
-
-orchestrator config pull https://github.com/ugudlado/workflows.git workflows
-# local checkout:
-orchestrator config pull /path/to/workflows workflows --skills
-
-orchestrator doctor
-orchestrator feature TICKET-1
-# ambiguous across packs:
-orchestrator workflows/feature TICKET-1
-```
-
-Consumer layout after pull:
-
-```text
-.orchestrator/workflows/workflows/feature.yaml
-.orchestrator/workflows/steps/<id>/SKILL.md
-```
-
-`--skills` optionally creates `<repo>/skills/<name>` → step dirs for IDE tools.
-
----
-
-## Editing rules
-
-1. Agent steps: keep `prompt: SKILL.md` colocated with charter, metrics, scenarios.
-2. Script steps: `run: script.sh` (or shared `lib/…`); no fake prompt.
-3. Workflow YAML lists step ids only; contracts live under `steps/<id>/`.
-4. Exclude GEPA `runs/` from commits (gitignored); don’t rely on them in contracts.
-5. After structural changes, smoke in a gitignored repo-local `.tmp/`:
-   `orchestrator config pull "$PWD" smoke-test --repo .tmp/…` and `doctor`.
-
-More: root `README.md`, orchestrator `docs/distribution.md`.
-
-<!-- cc-profile:agents:start (generated) -->
-## Shared agent rules
-
-Every rule here traces to a real incident. Add rules only with an incident behind them; delete rules that stop firing.
+Every repo carries the same copy of this section, so each one works on its own without user-global instructions. Don't edit it here: change the source in Hawkeye (`skills/project-setup/agent-files/shared-rules.md`) and sync it to the repos with `pnpm agent-files`.
 
 ### Memory
 
-- The memory plane is **agentmemory** (hub `https://vmi3254961.tail4397c5.ts.net:3111` (tailnet; bearer `AGENTMEMORY_SECRET` from `~/.agentmemory/hub.env`), MCP `agentmemory`, skills `/remember` `/recall` `/handoff` `/recap`). Durable knowledge — decisions, gotchas, how-things-work, cross-session state — goes there via `remember`; past-work questions go through `recall`/`smart-search` FIRST, before grep-archaeology or any per-tool memory. Do not create new per-agent or per-tool memory silos.
-- Active multi-step work uses a **scratchpad slot** (agentmemory `memory_slot_*` / REST `/agentmemory/slot*`) keyed by ticket or `<repo>_<branch>` (`[a-z0-9_]`, e.g. `buzz_17`), shared by Cursor, Claude Code and Codex. Keep its Goal / State / Next steps / Key file paths / Dead ends current; in Claude Code the scratchpad mod logs each turn under `## Log`. Never delete a slot or save it to memory yourself: the user reviews it (`/scratchpad` in Claude Code) and saves or discards.
-- **Scoping**: `memory_save` does NOT derive the project from cwd — pass `project` explicitly (the repo's directory name, e.g. `paperclip-factory`) for project-specific memory; machine-wide knowledge uses no project plus concept tag `global`. Recall project-first, then global/unfiltered.
-- When continuing implementation after a prior agent session, treat recent agentmemory observations for the same project/topic as the default source of truth unless the code has since diverged.
+- Shared memory is **Basic Memory** (MCP server `basic-memory`, project `memory`), used by Claude Code, Codex, pi and Hermes on every machine, so work can move between agents.
+- Before starting, search it for this repo (`bm_search`, then `bm_read` or `bm_context`). Recent sessions from other agents are there.
+- Save durable facts, decisions and preferences with `bm_write` into `<repo>/notes/` (the git repo's name; a worktree counts as its repo), or `global/notes/` when they aren't tied to one repo. Read first and update an existing note instead of adding a near-duplicate. Session notes are captured automatically; don't write them by hand.
+- Decisions and known gaps about this repo's own setup also go in `docs/setup-notes.md`.
 
-### Orchestration
+### Project docs
 
-- The main agent plans, scopes, integrates, and resolves decisions; subagents execute concrete edits. Use the smaller/cheaper model for execution, the strongest model for conflict-laden merges, cross-cutting refactors, and subtle debugging.
-- **Route work by task type to the matching skill, not a bespoke per-agent file.** Skills are portable across coding agents (Claude Code, Cursor, Codex); per-harness subagent tool/MCP scoping is not. Use: `explorer` for investigating a bug, tracing code, or read-only impact analysis; `designer` for planning an approach or breaking work into tasks; `developer` for implementing a scoped change from a plan/brief; `code-reviewer` for reviewing a diff; `design-reviewer` for reviewing a design/plan before implementation. (2026-09-15, playr session: Cursor/Codex agent formats can't express tool restriction.)
+Every repo has the same docs, and `AGENTS.md` links them under **Read before you change**:
+
+- `PRODUCT.md`: what the product is, who it's for, what it must and must never do. Product truth; read it before changing behaviour.
+- `docs/architecture.md`: how it's built: layers and where code goes, data flow, storage, integrations, and the decisions behind them.
+- `docs/setup-notes.md`: decisions about tooling, the upkeep log, known gaps.
+- `README.md`: how a person runs it.
+
+When a change alters what one of these says, update it in the same PR. Keep `AGENTS.md` to what an agent needs every session and link the rest.
+
+### How work is done
+
+- A change that ends in a PR follows the `develop` skill. The development skills (`explorer`, `designer`, `design-reviewer`, `developer`, `code-reviewer`, `qa-tester`, `learner`) live in `ugudlado/agent-skills` (`~/code/agent-skills`); improve them there, not in a copy.
+- New projects, setup gaps, security reviews and upkeep (PR triage, green checks, branch cleanup) follow Hawkeye's `skills/project-setup` skill.
+- Keep the main checkout on `main` with no uncommitted changes. Do branch work in a worktree inside the repo's own `.tmp/` folder (`git worktree add .tmp/<slug> -b <branch>`; `.tmp/` is git-ignored). Repo scratch files go in `.tmp/` too.
+- Commit, push, open or merge a PR only when asked. Run the repo's checks (the Commands above) before calling a PR ready; when the repo has no CI, paste the local results in the PR.
+- After a merge, delete the branch locally and on `origin`. When cleaning up, compare a branch's content with `main`: `git branch --merged` misses squash merges.
+- The repo is self-sufficient: the rules, plugins and MCP servers it needs are declared in it (`AGENTS.md`, `.claude/settings.json`, `.mcp.json`), not in user-global config. `AGENTS.md` is the one instruction file every agent reads; there is no `CLAUDE.md`.
+- Skills are installed per repo with `npx skills` and pinned in `skills-lock.json` (committed); `.agents/skills/` and the `.claude/skills/<name>` links are git-ignored. After cloning, and in each new `.tmp/<slug>` worktree (both folders are git-ignored), restore them with `npx -y skills@1.10.0 install -a claude-code codex -y`. Never install skills globally (`-g`).
 
 ### Working rules
 
-- When a constraint has ambiguous units or type (length limit, field type, API shape), state the assumption explicitly before building — don't guess.
-- Before any destructive or scope-expanding change (removing files from git, changing tracked configs, deleting branches), state the rationale and confirm there isn't a smaller fix.
-- For tooling, library versions, or external APIs, verify instead of answering from memory — prefer context7 docs, else web search.
-- Before speccing tests, confirm the test tooling actually exists in the project (check package.json / lockfile) — don't assume a library is installed.
-- If you notice a security issue outside the task scope, flag it — don't silently fix it.
-- When you don't know something, say "I'm not sure about X" and propose how to verify it — never guess an answer.
-- Create worktrees under `.worktrees/<name>` inside the repo (gitignored), not an external directory.
-- Put repo-related scratch files in `.tmp/` inside the repo (gitignored), not `/tmp`. Doesn't override a harness's own per-session scratchpad.
-- This repo is self-sufficient: plugins, skills, MCP servers and these rules are declared here, not in user-global config. Need something new? Add it to this repo (`cc-profile`, `npx skills add`, `.mcp.json`).
+- When a constraint is ambiguous (units, types, API shape), state your assumption before building.
+- Before a destructive or scope-expanding change (deleting files or branches, changing tracked config), say why and check there isn't a smaller fix.
+- Check versions, libraries and external APIs in their docs or on the web, not from memory. Before planning tests, check the test tooling is actually installed.
+- Secrets are never printed, logged or committed. Keep `.env*` ignored and an `.env.example` instead.
+- Flag a security issue outside the task's scope; don't fix it silently.
+- If you don't know, say so and say how you'd find out.
+- In a sandbox, `gh` and `git push` can fail with a TLS error (`x509: OSStatus -26276`), and tests that bind a local port fail when port binding is blocked. Re-run those outside the sandbox before calling it a bug.
 
 ### Communication
 
-- Short responses by default; extremely concise when reporting — sacrifice grammar for concision. Conclusions first, reasoning after. Don't sugarcoat technical risks.
-- No cheerleading, no filler, no "great question".
-- Disagree when you have good reason; state your confidence.
-- If something is unclear, ask one focused question — not five.
-<!-- cc-profile:agents:end -->
+- Short by default, conclusions first. No filler. Don't play down technical risk.
+- Disagree when you have a reason, and say how sure you are. When something is unclear, ask one focused question.
 
-<!-- cc-profile:claude:start (generated) -->
-## Claude Code specifics
+### Models
 
-- **Fable is the architect, not the builder.** When the main session runs Fable (or any Mythos-class model), it plans, designs, reviews, orchestrates, and resolves decisions; it does not write or edit code itself beyond trivial one-line fixes and config nudges. Every implementation, refactor, test-writing, exploration, and mechanical-edit task goes to a subagent (Agent tool): `model: "sonnet"` by default; `model: "opus"` only for judgment-heavy work. Fable verifies the subagent's result (run the checks, read the diff) and commits. (2026-09-02, loop-design session burning Fable tokens; 2026-09-03, narada restructure confirming the split.)
-- The harness's file memory (`memory/` + MEMORY.md) is for session-bootstrap pointers only. Full memory content belongs in agentmemory.
-<!-- cc-profile:claude:end -->
+- **Opus drives**: it orchestrates, plans, scopes, integrates and makes the decisions.
+- **Fable reviews**: plans before implementation, and code and PRs before merge.
+- **Smaller models execute**: Sonnet by default, Haiku for mechanical edits, Opus for judgment-heavy execution (cross-cutting refactors, tricky merges, subtle debugging). The driver checks their result (runs the checks, reads the diff) before committing.
+<!-- shared-rules:end -->
