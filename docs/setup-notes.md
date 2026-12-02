@@ -1,0 +1,18 @@
+# Setup notes
+
+Decisions about workflows' tooling and checks, the upkeep log, and gaps that are known but not yet fixed. Newest first.
+
+## 2026-12-02: agent docs
+
+- `AGENTS.md` (repo facts plus the synced shared rules, the only agent instruction file), `PRODUCT.md` and `docs/architecture.md` follow Hawkeye's agent-files standard; `.tmp/` is git-ignored for worktrees. Skills are pinned in `skills-lock.json`.
+- The old AGENTS.md text moved: layout and consumer install are covered by `README.md` and `docs/architecture.md`; the editing rules stayed in AGENTS.md. Role skills are now in `ugudlado/agent-skills` (the old text said `ugudlado/skills`).
+- `skills/` (tracked compat symlinks to `config/steps/*`) was left as is. `.claude/skills/commit-group` and `find-skills` are in the lockfile from `ugudlado/skills` and `vercel-labs/skills`; they were kept.
+- `PRODUCT.md` and `docs/architecture.md` are inferred from the code and README; the owner has not reviewed them.
+
+## Known gaps (not filled on purpose)
+
+- `.claude/settings.json` still enables the retired `agentmemory` plugin and marketplace.
+- CI gates only on the pytest suite. About 18 pytest cases and most `config/tests/*.sh` scripts failed on `main` at the time CI was written (old flat step layout); the shell tests run as non-blocking. Triage and re-gate them.
+- The README says every push validates each recipe with `orchestrator validate-workflow`, but `ci.yml` has no such step (the pytest suite walks each recipe through `next`).
+- No lint or format check for the shell scripts or YAML.
+- The canary uses `ORCHESTRATOR_REF: simplify-v2` while CI uses `main`.
