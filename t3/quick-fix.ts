@@ -4,16 +4,18 @@
 //
 //   juscode workflow start quick-fix --key <run name> \
 //     --input '{"project":"/path/to/repo","task":"...","name":"short-name","ticket":"JUS-150"}'
-import { SONNET, Task, afterMerge, context, names, reviewLoop, ship, worktree } from "./lib/dev.ts";
+import { SONNET, Task, afterMerge, context,
+  inFlight, names, reviewLoop, ship, worktree } from "./lib/dev.ts";
 
 const { workflow, agent, title, stop } = T3;
 
 workflow(
   "quick-fix",
-  { version: 2, payload: Task },
+  { version: 3, payload: Task },
   Effect.fn(function* (p) {
     const { repo, slug, branch } = names("bugfix", p);
     yield* title(`Quick fix (${repo}): ${p.ticket ?? p.name ?? p.task}`.slice(0, 200));
+    yield* inFlight(p, branch);
     const wt = yield* worktree(p.project, slug, branch);
     const built = yield* agent("fix", {
       project: p.project,

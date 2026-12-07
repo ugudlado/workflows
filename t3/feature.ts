@@ -9,6 +9,7 @@ import {
   Task,
   afterMerge,
   context,
+  inFlight,
   names,
   reviewLoop,
   ship,
@@ -24,10 +25,11 @@ const Plan = Schema.Struct({
 
 workflow(
   "feature",
-  { version: 2, payload: Task, asks: { plan: "Approve plan" } },
+  { version: 3, payload: Task, asks: { plan: "Approve plan" } },
   Effect.fn(function* (p) {
     const { repo, slug, branch } = names("feature", p);
     yield* title(`Feature (${repo}): ${p.ticket ?? p.name ?? p.task}`.slice(0, 200));
+    yield* inFlight(p, branch);
     const wt = yield* worktree(p.project, slug, branch);
 
     let plan = yield* agent("plan", {

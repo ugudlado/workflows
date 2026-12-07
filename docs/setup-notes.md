@@ -7,6 +7,8 @@ Decisions about workflows' tooling and checks, the upkeep log, and gaps that are
 - `t3/` holds repo-agnostic JusCode / T3 Code workflows (`quick-fix`, `feature`, `bugfix`, `weekly-learnings`), one file each, with shared steps in `t3/lib/dev.ts`. `bin/link-t3-workflows` links them into `~/.t3/workflows/`. The YAML recipes in `config/` are unchanged; the README says how the two sets divide the work.
 - They started at version 2: version 1 was a single Jusplay-only file, and one run of it was still open when they moved here.
 - Day-to-day development runs on these JusCode workflows (owner, 2026-12-08). The YAML recipes and the engine stay as they are for use elsewhere. `t3/spikes/orchestrate.ts` is a parked spike of JusCode driving a recipe through `orchestrator next`; it ran the `ask` recipe only.
+- Keep the links pointing at the main checkout. The server (Node) remembers where each link first pointed; after a link is moved to another copy, the file fails to load with "no such file" for the old path until `juscode service restart`. To try a change before merging, link the worktree copy under a new file name (`quick-fix-next.ts`), with a higher `version`, and delete that link afterwards. Found 2026-12-08, when links were moved from a worktree to main and the worktree was then removed.
+- `quick-fix`, `feature` and `bugfix` (version 3) first check for work already in flight (open PR, remote branch, ticket state) and stop if they find any; `"force": true` overrides. Added after a test run was started on a ticket the owner said already had a PR.
 - Nothing checks these files in CI: the repo has no TypeScript tooling, and the files only load inside the JusCode server (its log lists what registered and why a file was refused).
 
 ## 2026-12-02: agent docs

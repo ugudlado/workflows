@@ -4,7 +4,8 @@
 //
 //   juscode workflow start bugfix --key <run name> \
 //     --input '{"project":"/path/to/repo","task":"...","name":"short-name","hotfix":true}'
-import { OPUS, Task, afterMerge, context, names, reviewLoop, ship, worktree } from "./lib/dev.ts";
+import { OPUS, Task, afterMerge, context,
+  inFlight, names, reviewLoop, ship, worktree } from "./lib/dev.ts";
 
 const { workflow, agent, ask, title, stop } = T3;
 
@@ -21,7 +22,7 @@ const Rca = Schema.Struct({
 workflow(
   "bugfix",
   {
-    version: 2,
+    version: 3,
     payload: Schema.Struct({ ...Task.fields, hotfix: Schema.optional(Schema.Boolean) }),
     asks: { rca: "Approve root cause and fix" },
   },
@@ -30,6 +31,7 @@ workflow(
     yield* title(
       `${p.hotfix ? "Hotfix" : "Bug fix"} (${repo}): ${p.ticket ?? p.name ?? p.task}`.slice(0, 200),
     );
+    yield* inFlight(p, branch);
     const wt = yield* worktree(p.project, slug, branch);
 
     const rca = yield* agent("diagnose", {
