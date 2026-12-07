@@ -2,6 +2,12 @@
 
 Decisions about workflows' tooling and checks, the upkeep log, and gaps that are known but not yet fixed. Newest first.
 
+## 2026-12-08: JusCode workflows in `t3/`
+
+- `t3/` holds repo-agnostic JusCode / T3 Code workflows (`quick-fix`, `feature`, `bugfix`, `weekly-learnings`), one file each, with shared steps in `t3/lib/dev.ts`. `bin/link-t3-workflows` links them into `~/.t3/workflows/`. The YAML recipes in `config/` are unchanged; the README says how the two sets divide the work.
+- They started at version 2: version 1 was a single Jusplay-only file, and one run of it was still open when they moved here.
+- Nothing checks these files in CI: the repo has no TypeScript tooling, and the files only load inside the JusCode server (its log lists what registered and why a file was refused).
+
 ## 2026-12-02: agent docs
 
 - `AGENTS.md` (repo facts plus the synced shared rules, the only agent instruction file), `PRODUCT.md` and `docs/architecture.md` follow Hawkeye's agent-files standard; `.tmp/` is git-ignored for worktrees. Skills are pinned in `skills-lock.json`.

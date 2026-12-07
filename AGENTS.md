@@ -14,6 +14,7 @@ There is no package manifest. The engine owns the tooling, so tests run from an 
 | Validate a recipe | `orchestrator validate-workflow --json` on a file in `config/workflows/` |
 | Smoke a pull | `orchestrator config pull "$PWD" smoke-test --repo .tmp/<dir>`, then `orchestrator doctor` there |
 | Canary | `canary/run.sh` (runs every `run:` step against a throwaway git fixture; needs `PyYAML` and an engine checkout via `ORCHESTRATOR_ENGINE_SRC`) |
+| JusCode workflows | `t3/*.ts` (see README "JusCode workflows"); `bin/link-t3-workflows` links them into `~/.t3/workflows/`, and the server log (`~/.t3/userdata/logs/server.trace.ndjson`, "Workflows registered") shows what loaded |
 | Build / Dev | none (releases build plugins with `orchestrator pack`, see README) |
 
 ## Read before you change
