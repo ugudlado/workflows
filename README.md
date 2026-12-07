@@ -28,6 +28,35 @@ and named result to workflow artifacts, and emit the orchestrator completion
 protocol. They do not use `extends`. Top-level `skills/` only mirrors adapters
 for tooling that expects a `skills/` tree.
 
+## JusCode workflows (`t3/`)
+
+`t3/` holds a second, smaller set of workflows for [JusCode / T3 Code](https://github.com/ugudlado/juscode): TypeScript files the JusCode server runs durably. They sit beside the YAML recipes and do a different job.
+
+| | YAML recipes (`config/`) | JusCode workflows (`t3/`) |
+| --- | --- | --- |
+| Run by | the orchestrator engine, with an agent driving `orchestrator next` | the JusCode server, which stores each step and survives restarts |
+| Good at | saying how each step is done: contracts, charters, scenarios, metrics, model routing | waiting on people: approvals, PR merges, schedules, shown on JusCode's Workflows page |
+| Works with | any agent that can run a CLI | JusCode only |
+
+Both use the same role skills (`develop`, `explorer`, `developer`, `code-reviewer`, `learner`), so a lesson about how a step should be done belongs in the skill or the step adapter and reaches both. The JusCode workflows do not run the YAML recipes.
+
+| Workflow | What it does |
+| --- | --- |
+| `quick-fix` | One small change, up to 2 review rounds, PR. Stops if it is not small. |
+| `feature` | Plan (no code), your approval, build, up to 3 review rounds, PR. |
+| `bugfix` | Root-cause analysis, your approval, minimal fix, review, PR with a "Root cause" section. `"hotfix": true` skips the approval when the bug reproduced. |
+| `weekly-learnings` | Mondays 10:00: reads the week's runs, proposes changes to these files, the recipes' step adapters and the skills, and opens PRs for what you approve. Logged in `docs/workflow-learnings.md`. |
+
+They are repo-agnostic: every run takes the repo as input and works in `<repo>/.tmp/worktrees/<name>`, removed with its branch after the PR merges.
+
+```sh
+bin/link-t3-workflows   # link t3/*.ts into ~/.t3/workflows; run again after a file changes
+juscode workflow start feature --key jus-150 \
+  --input '{"project":"/path/to/repo","task":"...","name":"short-name","ticket":"JUS-150"}'
+```
+
+Workflows must be on in JusCode (Settings → Labs). `t3/lib/dev.ts` holds the shared steps; a change there needs `juscode service restart`. A workflow that only makes sense for one repo stays in that repo's `.t3/workflows/` (Jusplay's `mobile-release`).
+
 ## Tool bindings
 
 Steps name tracker/forge/chat capabilities as roles (`ticket.read`,

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Links the JusCode / T3 Code workflows in t3/ into ~/.t3/workflows, where the server loads
+# them. Run it again after a workflow file changes: the server watches that folder, not the
+# linked files. Extra arguments are other workflow files to link (a repo's own .t3/workflows).
+set -e
+dir="${T3CODE_WORKFLOWS:-$HOME/.t3/workflows}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+mkdir -p "$dir"
+for f in "$root"/t3/*.ts "$@"; do
+  f="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")"
+  ln -sf "$f" "$dir/$(basename "$f")"
+done
+ls -l "$dir"
