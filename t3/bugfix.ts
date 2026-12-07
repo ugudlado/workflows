@@ -4,8 +4,17 @@
 //
 //   juscode workflow start bugfix --key <run name> \
 //     --input '{"project":"/path/to/repo","task":"...","name":"short-name","hotfix":true}'
-import { OPUS, Task, afterMerge, context,
-  inFlight, names, reviewLoop, ship, worktree } from "./lib/dev.ts";
+import {
+  OPUS,
+  Task,
+  afterMerge,
+  context,
+  inFlight,
+  names,
+  reviewLoop,
+  ship,
+  worktree,
+} from "./lib/dev.ts";
 
 const { workflow, agent, ask, title, stop } = T3;
 

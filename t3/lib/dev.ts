@@ -82,8 +82,10 @@ export function names(prefix: string, p: Task) {
 export const inFlight = Effect.fn(function* (p: Task, branch: string) {
   if (p.force) return;
   const needle = (p.ticket ?? branch).toLowerCase();
-  // "jus-14" must not match "jus-143".
+  // A ticket is matched as a whole word ("jus-14" must not match "jus-143"), in PR titles and
+  // branch names. Without a ticket only the exact branch counts.
   const names = (text: string) =>
+    !p.ticket ? text.toLowerCase() === needle :
     new RegExp(`(^|[^a-z0-9])${needle.replace(/[^a-z0-9]/g, "\\$&")}([^a-z0-9]|$)`).test(text.toLowerCase());
   const found = yield* T3.step(
     "in-flight",
@@ -93,11 +95,12 @@ export const inFlight = Effect.fn(function* (p: Task, branch: string) {
       const heads = yield* sh(
         p.project,
         "in-flight",
-        `git ls-remote --heads origin | cut -f2 | sed 's#^refs/heads/##' | tr '\\n' ' '`,
+        `out=$(git ls-remote --heads origin) || exit 1
+printf '%s\\n' "$out" | cut -f2 | sed 's#^refs/heads/##' | tr '\\n' ' '`,
       );
       return [
         ...prs
-          .filter((pr) => names(pr.title) || names(pr.headBranch))
+          .filter((pr) => names(pr.headBranch) || (p.ticket !== undefined && names(pr.title)))
           .map((pr) => `open PR ${pr.url} (${pr.headBranch})`),
         ...heads
           .split(" ")
@@ -112,21 +115,21 @@ export const inFlight = Effect.fn(function* (p: Task, branch: string) {
     const state = yield* T3.step.try(
       "ticket-state",
       { returns: Schema.String },
-      Effect.map(T3.issues.list({ project: p.project, state: "all", query: p.ticket, limit: 20 }), (list) => {
+      Effect.map(T3.issues.list({ project: p.project, state: "all", query: p.ticket, limit: 100 }), (list) => {
         const issue = list.find((i) => i.displayKey.toLowerCase() === needle || i.key.toLowerCase() === needle);
         return issue ? `${issue.state.category}:${issue.state.name}` : "";
       }),
     );
     if (state.outcome === "done" && state.value) {
-      const [category, name] = state.value.split(":");
-      if (category === "closed" || /progress|review|test|verify|done|merged/i.test(name)) {
-        hits.push(`ticket ${p.ticket} is "${name}"`);
-      }
+      const category = state.value.slice(0, state.value.indexOf(":"));
+      const name = state.value.slice(category.length + 1);
+      if (category === "closed") hits.push(`ticket ${p.ticket} is closed ("${name}")`);
+      else if (/progress|review|test|verify/i.test(name)) hits.push(`ticket ${p.ticket} is "${name}"`);
     }
   }
   if (hits.length > 0) {
     return yield* T3.stop(
-      `already in flight: ${hits.join("; ")}. Continue that work, or start again with "force": true`,
+      `already in flight or finished: ${hits.join("; ")}. Continue that work, or start again with "force": true`,
     );
   }
 });
