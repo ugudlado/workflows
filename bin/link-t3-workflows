@@ -1,7 +1,9 @@
 #!/bin/sh
 # Links the JusCode / T3 Code workflows in t3/ into ~/.t3/workflows, where the server loads
 # them. Run it again after a workflow file changes: the server watches that folder, not the
-# linked files. Extra arguments are other workflow files to link (a repo's own .t3/workflows).
+# linked files. Run it from the main checkout only: the server remembers where a link pointed
+# the first time, so a link moved to another copy (a worktree) fails to load until
+# `juscode service restart`. Extra arguments are other workflow files to link (a repo's own .t3/workflows).
 set -e
 dir="${T3CODE_WORKFLOWS:-$HOME/.t3/workflows}"
 root="$(cd "$(dirname "$0")/.." && pwd)"

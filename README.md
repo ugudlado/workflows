@@ -47,6 +47,8 @@ Both use the same role skills (`develop`, `explorer`, `developer`, `code-reviewe
 | `bugfix` | Root-cause analysis, your approval, minimal fix, review, PR with a "Root cause" section. `"hotfix": true` skips the approval when the bug reproduced. |
 | `weekly-learnings` | Mondays 10:00: reads the week's runs, proposes changes to these files, the recipes' step adapters and the skills, and opens PRs for what you approve. Logged in `docs/workflow-learnings.md`. |
 
+Before creating anything, `quick-fix`, `feature` and `bugfix` check whether the work is already in flight: an open PR or remote branch that names the ticket, or a ticket that has left its unstarted state. If so the run stops and says what it found; `"force": true` in the input goes ahead anyway. A ticket you already moved to In Progress yourself also stops the run; `force` skips the whole check. Unpushed work on another machine only shows through the ticket's state.
+
 They are repo-agnostic: every run takes the repo as input and works in `<repo>/.tmp/worktrees/<name>`, removed with its branch after the PR merges.
 
 ```sh

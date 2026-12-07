@@ -57,6 +57,7 @@ export const Task = Schema.Struct({
   task: Schema.String, // what to do: your words, or the ticket's text
   ticket: Schema.optional(Schema.String), // tracker key, e.g. JUS-150
   name: Schema.optional(Schema.String), // short name for the branch and worktree
+  force: Schema.optional(Schema.Boolean), // go ahead even when the work looks already in flight
 });
 export type Task = typeof Task.Type;
 
@@ -73,6 +74,65 @@ export function names(prefix: string, p: Task) {
     branch: `${prefix}/${ticket ? `${ticket}-` : ""}${name}`,
   };
 }
+
+// Stops the run when the work is already in flight: an open PR or a remote branch that names
+// the ticket (without a ticket, the branch), or a ticket that has left its unstarted state.
+// It runs before anything is created. It cannot see unpushed work on another machine; the
+// ticket's state is the only sign of that. "force": true skips the check.
+export const inFlight = Effect.fn(function* (p: Task, branch: string) {
+  if (p.force) return;
+  const needle = (p.ticket ?? branch).toLowerCase();
+  // A ticket is matched as a whole word ("jus-14" must not match "jus-143"), in PR titles and
+  // branch names. Without a ticket only the exact branch counts.
+  const names = (text: string) =>
+    !p.ticket ? text.toLowerCase() === needle :
+    new RegExp(`(^|[^a-z0-9])${needle.replace(/[^a-z0-9]/g, "\\$&")}([^a-z0-9]|$)`).test(text.toLowerCase());
+  const found = yield* T3.step(
+    "in-flight",
+    { returns: Schema.Array(Schema.String) },
+    Effect.gen(function* () {
+      const prs = yield* T3.pullRequests.list({ project: p.project, state: "open", limit: 100 });
+      const heads = yield* sh(
+        p.project,
+        "in-flight",
+        `out=$(git ls-remote --heads origin) || exit 1
+printf '%s\\n' "$out" | cut -f2 | sed 's#^refs/heads/##' | tr '\\n' ' '`,
+      );
+      return [
+        ...prs
+          .filter((pr) => names(pr.headBranch) || (p.ticket !== undefined && names(pr.title)))
+          .map((pr) => `open PR ${pr.url} (${pr.headBranch})`),
+        ...heads
+          .split(" ")
+          .filter((head) => head && names(head) && !prs.some((pr) => pr.headBranch === head))
+          .map((head) => `remote branch ${head}`),
+      ];
+    }),
+  );
+  const hits = [...found];
+  if (p.ticket) {
+    // Best effort: a project with no tracker, or one that cannot find the ticket, is not a stop.
+    const state = yield* T3.step.try(
+      "ticket-state",
+      { returns: Schema.String },
+      Effect.map(T3.issues.list({ project: p.project, state: "all", query: p.ticket, limit: 100 }), (list) => {
+        const issue = list.find((i) => i.displayKey.toLowerCase() === needle || i.key.toLowerCase() === needle);
+        return issue ? `${issue.state.category}:${issue.state.name}` : "";
+      }),
+    );
+    if (state.outcome === "done" && state.value) {
+      const category = state.value.slice(0, state.value.indexOf(":"));
+      const name = state.value.slice(category.length + 1);
+      if (category === "closed") hits.push(`ticket ${p.ticket} is closed ("${name}")`);
+      else if (/progress|review|test|verify/i.test(name)) hits.push(`ticket ${p.ticket} is "${name}"`);
+    }
+  }
+  if (hits.length > 0) {
+    return yield* T3.stop(
+      `already in flight or finished: ${hits.join("; ")}. Continue that work, or start again with "force": true`,
+    );
+  }
+});
 
 // Creates (or reuses) <repo>/.tmp/worktrees/<slug> on <branch> from the remote's default
 // branch, installs dependencies from the lockfile and restores the repo's pinned skills.
