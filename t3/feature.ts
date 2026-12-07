@@ -39,7 +39,7 @@ workflow(
       brief: `${context(wt, branch, p)}
 
 Run the develop skill's stages 1 to 4 only: criteria, understand (explorer), plan (ux-designer
-first for a UI change, then designer), plan review (design-reviewer, on the strongest model).
+first for a UI change, then designer), plan review (design-reviewer, in a fresh subagent on Fable).
 Check the work against PRODUCT.md. Change no code. Write the plan to ${wt}/.tmp/plan.md
 (git-ignored). Submit the acceptance criteria and a summary of the plan in a few lines.`,
     });
@@ -47,7 +47,7 @@ Check the work against PRODUCT.md. Change no code. Write the plan to ${wt}/.tmp/
       const answer = yield* ask(`approve-plan-${i}`, {
         kind: "plan",
         title: `Build this plan for ${branch}? (${wt}/.tmp/plan.md)`,
-        choices: ["Build it", "Revise", "Stop"],
+        choices: ["Build it", { value: "Revise", requireReason: true }, "Stop"],
         data: plan.value,
         timeout: "14 days",
       });
@@ -55,7 +55,7 @@ Check the work against PRODUCT.md. Change no code. Write the plan to ${wt}/.tmp/
         return yield* stop(`plan not approved; worktree kept at ${wt}`);
       }
       if (answer.value.choice === "Build it") break;
-      if (i === 3) return yield* stop("plan revised 3 times; take it over by hand");
+      if (i === 3) return yield* stop(`plan revised twice already; take it over by hand (${wt}/.tmp/plan.md)`);
       plan = yield* agent(`plan-${i + 1}`, {
         thread: plan.thread,
         timeout: "2 hours",

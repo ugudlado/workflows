@@ -26,7 +26,6 @@ workflow(
     payload: Tick,
     triggers: [daily("10:00", { weekdays: [1] })],
     asks: { learnings: "Apply learnings" },
-    concurrency: 1,
   },
   Effect.fn(function* (tick) {
     const day = tick.scheduledAt.slice(0, 10);
@@ -85,7 +84,7 @@ no evidence, no proposal. Submit a summary and the proposals.`,
     });
     if (learned.value.proposals.length === 0) return yield* stop("nothing worth changing this week");
 
-    const answer = yield* ask("apply", {
+    const answer = yield* ask("approve", {
       kind: "learnings",
       title: `${learned.value.proposals.length} workflow improvements from ${week.length} runs. Apply them? (Give a reason to pick or change some.)`,
       choices: ["Apply", "Skip"],

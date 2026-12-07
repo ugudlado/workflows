@@ -61,9 +61,12 @@ export const Task = Schema.Struct({
 export type Task = typeof Task.Type;
 
 // <prefix>/<TICKET>-<name>, or <prefix>/<name> without a ticket; the worktree is named alike.
+// Both go into shell scripts, so a ticket must look like ABC-123 and the name cannot be empty.
 export function names(prefix: string, p: Task) {
   const name = slugify(p.name ?? p.task);
   const ticket = p.ticket?.toUpperCase();
+  if (!name) throw new Error('give a "name": the task has no letters or digits to make one from');
+  if (ticket && !/^[A-Z]+-\d+$/.test(ticket)) throw new Error(`ticket "${p.ticket}" is not like ABC-123`);
   return {
     repo: path.basename(p.project),
     slug: ticket ? `${ticket.toLowerCase()}-${name}` : name,
@@ -83,11 +86,14 @@ export const worktree = (repo: string, slug: string, branch: string) =>
       slug,
       `set -e
 exec 3>&1 1>&2
-git check-ignore -q .tmp || { echo "add .tmp/ to .gitignore first"; exit 1; }
+git check-ignore -q .tmp/ || { echo "add .tmp/ to .gitignore first"; exit 1; }
 git fetch -q origin
 base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD || echo origin/main)
 wt="$PWD/.tmp/worktrees/${slug}"
-if [ ! -d "$wt" ]; then
+if [ -d "$wt" ]; then
+  on=$(git -C "$wt" branch --show-current)
+  [ "$on" = "${branch}" ] || { echo "$wt exists on branch $on, not ${branch}: remove it or pick another name"; exit 1; }
+else
   if git show-ref -q --verify "refs/heads/${branch}"; then git worktree add -q "$wt" "${branch}"
   else git worktree add -q -b "${branch}" "$wt" "$base"; fi
 fi
@@ -118,8 +124,8 @@ git worktree prune`,
 export const context = (wt: string, branch: string, p: Task) =>
   `Your worktree is ${wt} on branch ${branch}: cd there first and change nothing outside it.
 The main checkout at ${p.project} stays on its default branch, untouched. Read AGENTS.md and
-follow it (commands, rules, merge gate, branch and commit naming; rename the branch if it asks
-for a different form).${
+follow it (commands, rules, merge gate, commit naming). Keep the branch name: the workflow
+reviews and cleans up by it.${
     p.ticket ? ` Ticket: ${p.ticket}; read it and its comments in the repo's tracker.` : ""
   }
 
