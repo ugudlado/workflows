@@ -120,6 +120,7 @@ _SCHEMA_TERMINAL_STEP = {
     "feature": "workflow-report",
     "bugfix": "workflow-report",
     "dev": "workflow-report",
+    "paperclip": "pr-signoff",  # M merges; Paperclip owns the workspace
     "research": "workflow-report",
     "ask": "workflow-report",
 }
@@ -148,7 +149,7 @@ def _post_merge_workflows():
 
 
 def test_post_merge_workflow_set_is_expected():
-    assert set(_post_merge_workflows()) == {"feature", "bugfix", "dev"}
+    assert set(_post_merge_workflows()) == {"feature", "bugfix", "dev", "paperclip"}
 
 
 @pytest.mark.parametrize("schema_name", _post_merge_workflows())
@@ -203,6 +204,18 @@ def test_schema_ends_in_pr_not_merge(schema_name):
     assert _schema_step_entry(schema_name, "remove-worktree")["requires"] == "cleanup_token"
     # The tracker moves tickets itself (Linear, from the branch and PR), so no workflow has status steps.
     assert not [s for s in steps if s.startswith("ticket-")]
+
+
+def test_paperclip_pushes_after_first_signoff_only():
+    # The draft PR exists before pr-signoff, so publish-pr sits behind the first sign-off's token,
+    # and none of dev's laptop exec steps remain.
+    steps = _schema_step_ids("paperclip")
+    assert steps[-3:] == ["verify-changes", "publish-pr", "pr-signoff"]
+    assert _schema_step_entry("paperclip", "publish-pr")["requires"] == "impl_token"
+    for entry in step_entries(load_workflow("paperclip", _REAL_HOME)):
+        if not entry["_gate"]:
+            contract = load_contract_for_step(entry["id"], _REAL_HOME)
+            assert isinstance(contract, AgentStepContract), f"paperclip/{entry['id']} is an exec step"
 
 
 def test_open_pr_contract():

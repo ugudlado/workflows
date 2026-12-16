@@ -4,7 +4,7 @@ What the workflows pack is for and the rules it must keep. Inferred from the REA
 
 ## What it does
 
-The content pack the orchestrator engine runs: it defines how an agent takes a ticket or question through a fixed series of steps (recipes such as `feature`, `bugfix`, `dev`, `ask`, `research` and a nightly `learn`), what each step reads and writes, which model tier runs it, and what tools it may use. Each judgment step is a thin `SKILL.md` adapter over a portable role skill (design, implement, code review and so on); each script step is a shell script. A team pulls the pack into a repo with `orchestrator config pull`, or installs it as a Claude or Codex plugin built at release time. The repo was formerly named `workflow-config`.
+The content pack the orchestrator engine runs: it defines how an agent takes a ticket or question through a fixed series of steps (recipes such as `feature`, `bugfix`, `dev`, `paperclip` (the `dev` steps for a Paperclip Dev lead that holds its own forge), `ask`, `research` and a nightly `learn`), what each step reads and writes, which model tier runs it, and what tools it may use. Each judgment step is a thin `SKILL.md` adapter over a portable role skill (design, implement, code review and so on); each script step is a shell script. A team pulls the pack into a repo with `orchestrator config pull`, or installs it as a Claude or Codex plugin built at release time. The repo was formerly named `workflow-config`.
 
 ## Users
 

@@ -1,6 +1,6 @@
 # Working on workflows (for agents)
 
-workflows is a content pack for the [orchestrator](https://github.com/ugudlado/orchestrator) engine: workflow recipes (`feature`, `bugfix`, `dev`, `ask`, `research`, `learn`), step contracts, and step-owned adapters (`SKILL.md` charters plus scenarios and metrics). The repo is mostly YAML, Markdown and shell scripts, with a pytest suite that runs against an engine checkout. Portable role skills live in `ugudlado/agent-skills`, not here. [README.md](README.md) is the full guide (layout, tool bindings, protocol v2, install into a consumer repo, plugin publishing).
+workflows is a content pack for the [orchestrator](https://github.com/ugudlado/orchestrator) engine: workflow recipes (`feature`, `bugfix`, `dev`, `paperclip`, `ask`, `research`, `learn`), step contracts, and step-owned adapters (`SKILL.md` charters plus scenarios and metrics). The repo is mostly YAML, Markdown and shell scripts, with a pytest suite that runs against an engine checkout. Portable role skills live in `ugudlado/agent-skills`, not here. [README.md](README.md) is the full guide (layout, tool bindings, protocol v2, install into a consumer repo, plugin publishing).
 
 ## Commands
 
