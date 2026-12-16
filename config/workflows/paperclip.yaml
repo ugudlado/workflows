@@ -1,0 +1,75 @@
+name: paperclip
+version: 1
+inputs:
+  ticket: { type: string }
+# The dev workflow for a Paperclip Dev lead, who drives it with `orch` (a driver
+# script holding the run state; see kittu docs/paperclip-orchestrator-design.md).
+# Paperclip already gives each issue its workspace and branch, so dev's laptop
+# exec steps are gone (check-rerun, create-worktree, name-branch,
+# mark-change-completed, fetch-base, open-pr, push-pr, pr-merged,
+# remove-worktree, workflow-report), and so is human-review: its job is the
+# pr-signoff gate. Paths, with triage carrying name-branch's routes:
+#   feature:      triage → explore → ux-design → (routes to) design → …
+#   standard fix: triage → (routes to) diagnose → design → …
+#   hotfix:       triage → diagnose → (routes to) hotfix-signoff → ux-critique → implement → …
+#   quick:        triage → (routes to) quick-signoff → ux-critique → implement → …
+# Every path ends implement → code-review → verify-changes → publish-pr →
+# pr-signoff. The draft PR exists before M's final sign-off, so publish-pr's
+# push sits behind impl_token (the first sign-off), not a token from pr-signoff.
+# Each gate allows 8 rounds, as dev gives human-review, so M's third change
+# request does not block the issue. A rejected gate goes to its on_failure
+# unless the reply names a reset_to (e.g. pr-signoff → design for an approach change).
+steps:
+  - load-ticket-context
+  - id: triage
+    routes:
+      - { when: { change_type: fix }, goto: diagnose }
+      - { when: { change_type: quick }, goto: quick-signoff }
+  - explore
+  - id: ux-design
+    routes:
+      - { goto: design }
+  - id: diagnose
+    routes:
+      - { when: { fix_scope: hotfix }, goto: hotfix-signoff }
+  - design
+  - id: design-review
+    on_failure: design
+  - gate: design-signoff
+    show: [design, tasks]
+    approve_as: impl_token
+    on_failure: design
+    max_retries: 8
+    routes:
+      - { goto: ux-critique }
+  - gate: quick-signoff
+    show: [triage]
+    approve_as: impl_token
+    on_failure: design
+    max_retries: 8
+    routes:
+      - { goto: ux-critique }
+  - gate: hotfix-signoff
+    show: [discovery]
+    approve_as: impl_token
+    on_failure: diagnose
+    max_retries: 8
+  - id: ux-critique
+    on_failure: ux-design
+  - id: implement
+    on_failure: design
+    requires: impl_token
+  - id: code-review
+    on_failure: implement
+    max_retries: 8
+  - id: verify-changes
+    on_failure: implement
+  # Push the branch and open or update the draft PR with the agent's own forge tool.
+  - id: publish-pr
+    on_failure: implement
+    requires: impl_token
+  - gate: pr-signoff
+    show: [pr, code_review, verification]
+    approve_as: merge_token
+    on_failure: implement
+    max_retries: 8

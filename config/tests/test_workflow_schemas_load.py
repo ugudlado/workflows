@@ -120,6 +120,7 @@ _SCHEMA_TERMINAL_STEP = {
     "feature": "workflow-report",
     "bugfix": "workflow-report",
     "dev": "workflow-report",
+    "paperclip": "pr-signoff",  # M merges; Paperclip owns the workspace
     "research": "workflow-report",
     "ask": "workflow-report",
 }
@@ -148,7 +149,7 @@ def _post_merge_workflows():
 
 
 def test_post_merge_workflow_set_is_expected():
-    assert set(_post_merge_workflows()) == {"feature", "bugfix", "dev"}
+    assert set(_post_merge_workflows()) == {"feature", "bugfix", "dev", "paperclip"}
 
 
 @pytest.mark.parametrize("schema_name", _post_merge_workflows())
@@ -205,8 +206,28 @@ def test_schema_ends_in_pr_not_merge(schema_name):
     assert not [s for s in steps if s.startswith("ticket-")]
 
 
+def test_paperclip_pushes_after_first_signoff_only():
+    # The draft PR exists before pr-signoff, so publish-pr sits behind the first sign-off's token,
+    # and none of dev's laptop exec steps remain.
+    steps = _schema_step_ids("paperclip")
+    assert steps[-3:] == ["verify-changes", "publish-pr", "pr-signoff"]
+    assert _schema_step_entry("paperclip", "publish-pr")["requires"] == "impl_token"
+    for entry in step_entries(load_workflow("paperclip", _REAL_HOME)):
+        if not entry["_gate"]:
+            contract = load_contract_for_step(entry["id"], _REAL_HOME)
+            assert isinstance(contract, AgentStepContract), f"paperclip/{entry['id']} is an exec step"
+    # Every gate allows 8 rounds, and a rejection without reset_to goes to the reply table's default.
+    gates = {e["gate"]: e for e in yaml.safe_load((_WORKFLOWS_DIR / "paperclip.yaml").read_text())["steps"]
+             if isinstance(e, dict) and "gate" in e}
+    assert {g: (e["max_retries"], e["on_failure"]) for g, e in gates.items()} == {
+        "design-signoff": (8, "design"), "quick-signoff": (8, "design"),
+        "hotfix-signoff": (8, "diagnose"), "pr-signoff": (8, "implement"),
+    }
+
+
 def test_open_pr_contract():
-    # The agent writes the PR; only push-pr, an exec step holding the token, reaches the remote.
+    # On the laptop the agent writes the PR; only push-pr, an exec step holding the token, reaches the remote.
+    # (paperclip's publish-pr is an agent that holds its own forge.)
     contract = load_contract_for_step("open-pr", _REAL_HOME)
     assert isinstance(contract, AgentStepContract)
     assert contract.side_effects == ["write:git"]

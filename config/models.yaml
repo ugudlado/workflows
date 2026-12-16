@@ -67,6 +67,7 @@ step_models:
   ux-critique: standard
   verify-changes: opus
   open-pr: standard
+  publish-pr: standard
   human-review: standard
   implement: standard
   load-ticket-context: fast

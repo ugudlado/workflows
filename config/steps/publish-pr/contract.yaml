@@ -1,0 +1,19 @@
+id: publish-pr
+version: 1
+kind: judgment
+prompt: SKILL.md
+max_turns: 80
+# fetch-base + open-pr + push-pr in one step, for an agent that holds the forge itself.
+tools: [fs.read, fs.write, fs.list, shell.run, shell.test, git.status, git.diff, git.commit, git.fetch, git.push, forge.pr]
+side_effects: [write:git, write:remote]
+in:
+  design: { artifact: design.md, optional: true }
+  tasks: { artifact: tasks.yaml, optional: true }
+  code_review: { artifact: code-review.md, optional: true }
+  verification: { artifact: verify-changes.md, optional: true }
+  ticket: { artifact: ticket-context.md, optional: true }
+out:
+  pr: { artifact: pr.md }
+  pr_url: { type: string }
+  # await_input: a push or forge error a person must clear (see SKILL.md); omit otherwise.
+  publish_status: { type: enum, values: [published, await_input], optional: true }
