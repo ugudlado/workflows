@@ -216,10 +216,18 @@ def test_paperclip_pushes_after_first_signoff_only():
         if not entry["_gate"]:
             contract = load_contract_for_step(entry["id"], _REAL_HOME)
             assert isinstance(contract, AgentStepContract), f"paperclip/{entry['id']} is an exec step"
+    # Every gate allows 8 rounds, and a rejection without reset_to goes to the reply table's default.
+    gates = {e["gate"]: e for e in yaml.safe_load((_WORKFLOWS_DIR / "paperclip.yaml").read_text())["steps"]
+             if isinstance(e, dict) and "gate" in e}
+    assert {g: (e["max_retries"], e["on_failure"]) for g, e in gates.items()} == {
+        "design-signoff": (8, "design"), "quick-signoff": (8, "design"),
+        "hotfix-signoff": (8, "diagnose"), "pr-signoff": (8, "implement"),
+    }
 
 
 def test_open_pr_contract():
-    # The agent writes the PR; only push-pr, an exec step holding the token, reaches the remote.
+    # On the laptop the agent writes the PR; only push-pr, an exec step holding the token, reaches the remote.
+    # (paperclip's publish-pr is an agent that holds its own forge.)
     contract = load_contract_for_step("open-pr", _REAL_HOME)
     assert isinstance(contract, AgentStepContract)
     assert contract.side_effects == ["write:git"]

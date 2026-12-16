@@ -15,3 +15,5 @@ in:
 out:
   pr: { artifact: pr.md }
   pr_url: { type: string }
+  # await_input: a push or forge error a person must clear (see SKILL.md); omit otherwise.
+  publish_status: { type: enum, values: [published, await_input], optional: true }

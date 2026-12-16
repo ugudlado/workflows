@@ -27,9 +27,14 @@ or a commit.
 - Never merge, never commit run artifacts (`$ORCHESTRATOR_ARTIFACTS_DIR`
   contents) or screenshots to the feature branch.
 - Force-push only the ticket's own branch, only with `--force-with-lease`,
-  and only when its PR already exists. Never force-push any other branch.
+  and only when that branch is already on the remote. Never force-push any
+  other branch.
 - A rebase conflict or a failing check means `failed`: nothing is pushed and
   there is no `{out.pr}`. The run goes back to implement.
+- A push or forge error that is not about the code (auth, permission, scope,
+  network, repo not found) is never `failed`: there is nothing to implement.
+  Stop and report `publish_status: await_input` with an `ask` quoting the
+  error (never the token). Don't retry it another way.
 
 ## Steps
 
@@ -47,13 +52,13 @@ or a commit.
    Risks/rollout, Screenshots, plus the repo's attribution lines.
    Screenshots only when the diff changes user-visible UI, stored where the
    team's rules say; otherwise write "No UI change — no screenshots".
-5. Push the branch: a plain push when it has no PR yet; `--force-with-lease`
-   when its PR already exists (the branch was rebased, as after a
+5. Push the branch: a plain push when it is not on the remote yet;
+   `--force-with-lease` when it is (the branch was rebased, as after a
    `pr-signoff` rejection or an early draft).
 6. Find the open PR for this branch. Update its title and body from
    `{out.pr}`, or create one as a draft when there is none. Put the PR link on
    the first line under the title in `{out.pr}`, and return it as
-   `{out.pr_url}`.
+   `{out.pr_url}`, with `publish_status: published`.
 
 ## Verify
 
