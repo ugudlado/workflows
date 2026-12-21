@@ -12,4 +12,12 @@ for f in "$root"/t3/*.ts "$@"; do
   f="$(cd "$(dirname "$f")" && pwd)/$(basename "$f")"
   ln -sf "$f" "$dir/$(basename "$f")"
 done
+# Linked files are no installed version: install-t3-workflows --check says so. An installed
+# lib/ would shadow this checkout's (the links import ./lib from their real folder, but Node
+# keeps what it loaded), so it goes, and the server needs a restart.
+rm -f "$dir/.installed"
+if [ -d "${dir:?}/lib" ] && [ ! -L "$dir/lib" ]; then
+  rm -rf "${dir:?}/lib"
+  echo "Removed the installed lib/. Restart JusCode to load the linked files: juscode service restart"
+fi
 ls -l "$dir"

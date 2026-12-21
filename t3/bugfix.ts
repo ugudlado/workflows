@@ -41,7 +41,7 @@ workflow(
       `${p.hotfix ? "Hotfix" : "Bug fix"} (${repo}): ${p.ticket ?? p.name ?? p.task}`.slice(0, 200),
     );
     yield* inFlight(p, branch);
-    const wt = yield* worktree(p.project, slug, branch);
+    const wt = yield* worktree(p.project, slug, branch, ["develop", "explorer", "developer", "code-reviewer"]);
 
     const rca = yield* agent("diagnose", {
       project: p.project,

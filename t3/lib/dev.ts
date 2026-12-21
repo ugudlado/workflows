@@ -136,8 +136,10 @@ printf '%s\\n' "$out" | cut -f2 | sed 's#^refs/heads/##' | tr '\\n' ' '`,
 
 // Creates (or reuses) <repo>/.tmp/worktrees/<slug> on <branch> from the remote's default
 // branch, installs dependencies from the lockfile and restores the repo's pinned skills.
-// Returns the worktree's absolute path.
-export const worktree = (repo: string, slug: string, branch: string) =>
+// Returns the worktree's absolute path. First it checks that the default branch's
+// skills-lock.json pins every skill the workflow's briefs name (`skills`): a missing one fails
+// the step before anything is created, so the run can be resumed once the lock is merged.
+export const worktree = (repo: string, slug: string, branch: string, skills: ReadonlyArray<string>) =>
   T3.step(
     "worktree",
     { returns: Schema.String },
@@ -149,6 +151,12 @@ exec 3>&1 1>&2
 git check-ignore -q .tmp/ || { echo "add .tmp/ to .gitignore first"; exit 1; }
 git fetch -q origin
 base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD || echo origin/main)
+lock=$(git show "$base:skills-lock.json" 2>/dev/null || true)
+missing=""
+for s in ${skills.join(" ")}; do
+  printf '%s' "$lock" | grep -q "\\"$s\\"[[:space:]]*:" || missing="$missing $s"
+done
+[ -z "$missing" ] || { echo "$base's skills-lock.json doesn't pin the skills this workflow uses:$missing. Add them (npx -y skills@1.10.0 add ugudlado/agent-skills --skill <name> -a claude-code codex), merge that, then resume the run."; exit 1; }
 wt="$PWD/.tmp/worktrees/${slug}"
 if [ -d "$wt" ]; then
   on=$(git -C "$wt" branch --show-current)

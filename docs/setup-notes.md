@@ -2,6 +2,12 @@
 
 Decisions about workflows' tooling and checks, the upkeep log, and gaps that are known but not yet fixed. Newest first.
 
+## 2026-12-21: Installing the JusCode workflows at a ref, and the skill check
+
+- Workflows stay in this repo, not copied into each project: JusCode loads workflows from one folder per server (`~/.t3/workflows` or `T3CODE_WORKFLOWS`), one name each, so per-repo copies would drift and two pinned versions of `feature` would collide. Each repo pins how the steps are done instead (`skills-lock.json`, `AGENTS.md`). A workflow only one repo needs stays in that repo's `.t3/workflows/`; JusCode runs workflow files with the server's rights, so link only trusted repos' files, from their main checkout.
+- `bin/install-t3-workflows <ref>` copies `t3/*.ts` and `t3/lib/` at one ref instead of linking, so a team installs the same tag. Copies, not links: Node keeps a link's first target, so a link moved to a new version loads the old one until a restart. It never restarts JusCode itself.
+- The `worktree` step fails when the default branch's `skills-lock.json` lacks a skill the workflow's briefs name (before, the agent improvised without it). Checked on the lock file, not the installed copies, so a fixed lock merged to main lets Resume go on. `ux-designer` isn't required: many of the owner's repos don't pin it, and `feature` uses it only for UI changes. A repo with no lock, or one missing a required skill, now fails at that step until its lock is fixed (Hawkeye's project-setup audit flags the same gap).
+
 ## 2026-12-08: JusCode workflows in `t3/`
 
 - `t3/` holds repo-agnostic JusCode / T3 Code workflows (`quick-fix`, `feature`, `bugfix`, `weekly-learnings`), one file each, with shared steps in `t3/lib/dev.ts`. `bin/link-t3-workflows` links them into `~/.t3/workflows/`. The YAML recipes in `config/` are unchanged; the README says how the two sets divide the work.

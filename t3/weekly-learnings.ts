@@ -97,7 +97,7 @@ no evidence, no proposal. Submit a summary and the proposals.`,
 
     const slug = `learnings-${day}`;
     const branch = `feature/${slug}`;
-    const wt = yield* worktree(WORKFLOWS, slug, branch);
+    const wt = yield* worktree(WORKFLOWS, slug, branch, ["learner"]);
     const applied = yield* agent("apply", {
       thread: learned.thread,
       timeout: "3 hours",
