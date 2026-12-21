@@ -30,7 +30,7 @@ workflow(
     const { repo, slug, branch } = names("feature", p);
     yield* title(`Feature (${repo}): ${p.ticket ?? p.name ?? p.task}`.slice(0, 200));
     yield* inFlight(p, branch);
-    const wt = yield* worktree(p.project, slug, branch);
+    const wt = yield* worktree(p.project, slug, branch, ["develop", "explorer", "designer", "design-reviewer", "developer", "code-reviewer"]);
 
     let plan = yield* agent("plan", {
       project: p.project,

@@ -49,15 +49,21 @@ Both use the same role skills (`develop`, `explorer`, `developer`, `code-reviewe
 
 Before creating anything, `quick-fix`, `feature` and `bugfix` check whether the work is already in flight: an open PR or remote branch that names the ticket, or a ticket that has left its unstarted state. If so the run stops and says what it found; `"force": true` in the input goes ahead anyway. A ticket you already moved to In Progress yourself also stops the run; `force` skips the whole check. Unpushed work on another machine only shows through the ticket's state.
 
-They are repo-agnostic: every run takes the repo as input and works in `<repo>/.tmp/worktrees/<name>`, removed with its branch after the PR merges.
+They are repo-agnostic: every run takes the repo as input and works in `<repo>/.tmp/worktrees/<name>`, removed with its branch after the PR merges. How each step is done comes from the repo itself: the worktree restores the skills its `skills-lock.json` pins, and the ship step runs the checks its `AGENTS.md` lists. So the workflows live here, once, and each repo pins its skills.
+
+Before it creates the worktree, each workflow checks that the repo's default branch pins the skills its briefs name (`quick-fix`: develop, code-reviewer; `bugfix`: those plus explorer, developer; `feature`: those plus designer, design-reviewer). If one is missing, the step fails and says which. Add it to the lock, merge, and resume the run. `ux-designer` (feature, UI changes only) isn't required.
+
+To run the same workflows on every machine, install one ref (a tag, for a team) as plain copies:
 
 ```sh
-bin/link-t3-workflows   # link t3/*.ts into ~/.t3/workflows; run again after a file changes
+bin/install-t3-workflows t3-v1          # copy t3/ at that ref into ~/.t3/workflows (default ref: origin/main)
+bin/install-t3-workflows --check t3-v1  # exit 1 unless that ref is what's installed
+bin/link-t3-workflows                   # or, to edit them: link t3/*.ts to this checkout
 juscode workflow start feature --key jus-150 \
   --input '{"project":"/path/to/repo","task":"...","name":"short-name","ticket":"JUS-150"}'
 ```
 
-Workflows must be on in JusCode (Settings → Labs). `t3/lib/dev.ts` holds the shared steps; a change there needs `juscode service restart`. A workflow that only makes sense for one repo stays in that repo's `.t3/workflows/` (Jusplay's `mobile-release`).
+Workflows must be on in JusCode (Settings → Labs). `t3/lib/dev.ts` holds the shared steps; a change there needs `juscode service restart`, and so does the first install over links (the install says when). The install leaves files it didn't put there alone, and removes workflows an earlier install added that the new ref no longer has; it records what it installed in `~/.t3/workflows/.installed`. Switching back to links removes the installed `lib/` and the stamp (restart JusCode then); an installed workflow the checkout doesn't have stays until you delete it. A workflow that only makes sense for one repo stays in that repo's `.t3/workflows/` (Jusplay's `mobile-release`).
 
 ## Tool bindings
 

@@ -1,0 +1,115 @@
+#!/bin/sh
+# Installs the JusCode / T3 Code workflows in t3/ at one git ref (a tag, a branch or a commit)
+# into ~/.t3/workflows (or $T3CODE_WORKFLOWS) as plain copies, so every machine that installs
+# the same ref runs the same workflows. Use bin/link-t3-workflows instead to edit them live.
+#
+#   bin/install-t3-workflows [ref]           install ref (default: origin/main)
+#   bin/install-t3-workflows --check [ref]   exit 0 if the installed files are ref's, else 1
+#
+# Files the script didn't install (a repo's own .t3/workflows links) are left alone. It never
+# restarts JusCode: it says when a restart is needed.
+set -eu
+check=0
+if [ "${1:-}" = "--check" ]; then
+  check=1
+  shift
+fi
+ref="${1:-origin/main}"
+dir="${T3CODE_WORKFLOWS:-$HOME/.t3/workflows}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+stamp="$dir/.installed"
+
+git -C "$root" fetch -q --tags origin 2>/dev/null || echo "Couldn't fetch origin; using the local copy of $ref." >&2
+sha="$(git -C "$root" rev-parse --verify -q "$ref^{commit}")" || {
+  echo "Unknown ref: $ref" >&2
+  exit 2
+}
+# The t3/ tree, not the commit, identifies a version: a commit elsewhere in the repo changes nothing.
+tree="$(git -C "$root" rev-parse --verify -q "$sha:t3")" || {
+  echo "$ref has no t3/ folder." >&2
+  exit 2
+}
+
+src="$(mktemp -d)"
+trap 'rm -rf "$src"' EXIT
+git -C "$root" archive "$sha" t3 | tar -xf - -C "$src"
+
+# A name an earlier install recorded, or one in t3/: a plain file name JusCode would load.
+valid() {
+  case "$1" in
+    */* | .* | "") return 1 ;;
+    *.ts) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+same_lib() { [ -d "$dir/lib" ] && [ ! -L "$dir/lib" ] && diff -rq "$src/t3/lib" "$dir/lib" >/dev/null 2>&1; }
+same_file() { [ -f "$dir/$1" ] && [ ! -L "$dir/$1" ] && cmp -s "$src/t3/$1" "$dir/$1"; }
+
+if [ "$check" = 1 ]; then
+  bad=""
+  same_lib || bad="$bad lib/"
+  for f in "$src"/t3/*.ts; do
+    n="$(basename "$f")"
+    same_file "$n" || bad="$bad $n"
+  done
+  if [ "$(sed -n 's/^tree //p' "$stamp" 2>/dev/null || true)" != "$tree" ]; then bad="$bad .installed"; fi
+  if [ -z "$bad" ]; then
+    echo "$ref ($sha) is installed in $dir."
+    exit 0
+  fi
+  echo "$dir doesn't match $ref ($sha):$bad" >&2
+  exit 1
+fi
+
+mkdir -p "$dir"
+restart=0
+
+# lib/ first, so a workflow that reloads finds the helpers of its own version. Node keeps an
+# imported file by its path, so changed helpers load only after a restart.
+if ! same_lib; then
+  [ -e "$dir/lib" ] && restart=1
+  rm -rf "${dir:?}/lib.new"
+  cp -R "$src/t3/lib" "$dir/lib.new"
+  rm -rf "${dir:?}/lib"
+  mv "$dir/lib.new" "$dir/lib"
+  echo "installed lib/"
+fi
+
+# Each workflow is copied under a dot name (which JusCode skips) and renamed into place, so the
+# server never reads half a file. A link replaced by a copy needs a restart: Node remembers
+# where a link pointed.
+names=""
+for f in "$src"/t3/*.ts; do
+  n="$(basename "$f")"
+  valid "$n" || continue
+  names="$names $n"
+  if ! same_file "$n"; then
+    [ -L "$dir/$n" ] && restart=1
+    cp "$f" "$dir/.$n.new"
+    mv -f "$dir/.$n.new" "$dir/$n"
+    echo "installed $n"
+  fi
+done
+
+# Workflows an earlier install put here that this ref no longer has.
+sed -n 's/^file //p' "$stamp" 2>/dev/null | while IFS= read -r n; do
+  valid "$n" || continue
+  case " $names " in
+    *" $n "*) ;;
+    *)
+      rm -f "${dir:?}/$n"
+      echo "removed $n"
+      ;;
+  esac
+done
+
+{
+  echo "ref $ref"
+  echo "commit $sha"
+  echo "tree $tree"
+  for n in $names; do echo "file $n"; done
+} >"$stamp.new"
+mv -f "$stamp.new" "$stamp"
+
+echo "$ref ($sha) is installed in $dir."
+if [ "$restart" = 1 ]; then echo "Restart JusCode to load it: juscode service restart"; fi
