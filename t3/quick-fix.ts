@@ -25,7 +25,7 @@ workflow(
     const { repo, slug, branch } = names("bugfix", p);
     yield* title(`Quick fix (${repo}): ${p.ticket ?? p.name ?? p.task}`.slice(0, 200));
     yield* inFlight(p, branch);
-    const wt = yield* worktree(p.project, slug, branch, ["develop", "code-reviewer"]);
+    const wt = yield* worktree(p.project, slug, branch);
     const built = yield* agent("fix", {
       project: p.project,
       model: SONNET,

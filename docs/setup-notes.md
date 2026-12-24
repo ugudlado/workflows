@@ -2,11 +2,26 @@
 
 Decisions about workflows' tooling and checks, the upkeep log, and gaps that are known but not yet fixed. Newest first.
 
+## 2026-12-24: `task`, one entry point for any work
+
+- `task` picks a type and starts it. New types: `ask`, `research`, `review`, `general`. `weekly-learnings` is version 3. `quick-fix`, `feature` and `bugfix` stay at version 3: their steps and results are the same, only the skills they are given changed.
+- **Before installing:** no unfinished `weekly-learnings` run on the machine (`juscode workflow list`): version 3 replaces version 2, and JusCode refuses a file that drops a version with unfinished runs. `t3/lib/dev.ts` changed, so restart JusCode after installing; until then it refuses the new files, because they need helpers the old copy in its memory lacks.
+- Skills ship with the workflows (owner, 2026-12-24: the workflows should use our skills on the VPS, the Mac and Kittu alike). Before, a run took what it found: the VPS has no skills installed in most projects and falls back to global copies from November, and `research-workflow` and `claim-verification` exist on the Mac only. Now `t3/lib/skills/` holds the role skills from `ugudlado/agent-skills` at one commit, the way Kittu's core does (`apps/core/src/skills`). A repo's own version still wins. In a worktree ours go to `.tmp/skills/`, which git ignores, not to `.claude/skills/`, where a repo that tracks its skills would commit them. This replaces the check of 2026-12-21 that failed a run when the repo didn't pin a skill: the reason for it, an agent improvising without the skill, is gone.
+- `bugfix` asked for "the explorer skill in diagnosis mode". `explorer` lost that mode when `debugger` was split off (agent-skills #6), so it now uses `debugger`.
+- `research-workflow` and `claim-verification` (`ugudlado/skills`, private) aren't shipped: they need the vault's folders and scripts, write notes and ask questions along the way. A project that has them, as the vault does, is told to follow them as far as they fit.
+- The picker returns no confidence number. It names a second type only when the text leaves open which one is meant, and then the owner is asked.
+- `task` starts a type by name without a version, and JusCode takes the newest. That isn't documented, so a test holds it.
+- `review` reads commits through git, not a checkout: an agent that reads files in a folder can take a `CLAUDE.md` there as instructions, and a pull request can add one.
+- Agents that only read run in plan mode. Tried on a scratch server (Sonnet): they read files, run read-only git, open pages and submit a result, and don't write, also when told to. The model declined by itself, so a refusal by the tool was not seen. `approval-required` is no substitute: with Claude settings that allow sandboxed commands, the agent wrote a file without asking.
+- The types and the picking text have nothing of JusCode in them, so Kittu can use the same file. How agents are run and who enforces a sign-off stay each tool's own.
+- The engine tests use the harness JusCode grades workflow files with (`evals/workflow-authoring/grade.ts`). It is no public API and may move. It has no GitHub, so steps that call it are checked only up to that call.
+- Left out: `quick-fix` going over to `feature` by itself, starting from Slack or Linear, reviewing every new pull request by itself.
+
 ## 2026-12-21: Installing the JusCode workflows at a ref, and the skill check
 
 - Workflows stay in this repo, not copied into each project: JusCode loads workflows from one folder per server (`~/.t3/workflows` or `T3CODE_WORKFLOWS`), one name each, so per-repo copies would drift and two pinned versions of `feature` would collide. Each repo pins how the steps are done instead (`skills-lock.json`, `AGENTS.md`). A workflow only one repo needs stays in that repo's `.t3/workflows/`; JusCode runs workflow files with the server's rights, so link only trusted repos' files, from their main checkout.
 - `bin/install-t3-workflows <ref>` copies `t3/*.ts` and `t3/lib/` at one ref instead of linking, so a team installs the same tag. Copies, not links: Node keeps a link's first target, so a link moved to a new version loads the old one until a restart. It never restarts JusCode itself.
-- The `worktree` step fails when the default branch's `skills-lock.json` lacks a skill the workflow's briefs name (before, the agent improvised without it). Checked on the lock file, not the installed copies, so a fixed lock merged to main lets Resume go on. `ux-designer` isn't required: many of the owner's repos don't pin it, and `feature` uses it only for UI changes. A repo with no lock, or one missing a required skill, now fails at that step until its lock is fixed (Hawkeye's project-setup audit flags the same gap).
+- (Replaced 2026-12-24: missing skills now come with the workflows.) The `worktree` step fails when the default branch's `skills-lock.json` lacks a skill the workflow's briefs name (before, the agent improvised without it). Checked on the lock file, not the installed copies, so a fixed lock merged to main lets Resume go on. `ux-designer` isn't required: many of the owner's repos don't pin it, and `feature` uses it only for UI changes. A repo with no lock, or one missing a required skill, now fails at that step until its lock is fixed (Hawkeye's project-setup audit flags the same gap).
 
 ## 2026-12-08: JusCode workflows in `t3/`
 
@@ -15,7 +30,7 @@ Decisions about workflows' tooling and checks, the upkeep log, and gaps that are
 - Day-to-day development runs on these JusCode workflows (owner, 2026-12-08). The YAML recipes and the engine stay as they are for use elsewhere. `t3/spikes/orchestrate.ts` is a parked spike of JusCode driving a recipe through `orchestrator next`; it ran the `ask` recipe only.
 - Keep the links pointing at the main checkout. The server (Node) remembers where each link first pointed; after a link is moved to another copy, the file fails to load with "no such file" for the old path until `juscode service restart`. To try a change before merging, link the worktree copy under a new file name (`quick-fix-next.ts`), with a higher `version`, and delete that link afterwards. Found 2026-12-08, when links were moved from a worktree to main and the worktree was then removed.
 - `quick-fix`, `feature` and `bugfix` (version 3) first check for work already in flight (open PR, remote branch, ticket state) and stop if they find any; `"force": true` overrides. Added after a test run was started on a ticket the owner said already had a PR.
-- Nothing checks these files in CI: the repo has no TypeScript tooling, and the files only load inside the JusCode server (its log lists what registered and why a file was refused).
+- Nothing checks these files in CI: the repo has no TypeScript tooling, and the files only load inside JusCode (its log lists what registered and why a file was refused). Since 2026-12-24 there are tests to run by hand, see the README.
 
 ## 2026-12-02: agent docs
 

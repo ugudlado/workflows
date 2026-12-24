@@ -15,6 +15,8 @@ There is no package manifest. The engine owns the tooling, so tests run from an 
 | Smoke a pull | `orchestrator config pull "$PWD" smoke-test --repo .tmp/<dir>`, then `orchestrator doctor` there |
 | Canary | `canary/run.sh` (runs every `run:` step against a throwaway git fixture; needs `PyYAML` and an engine checkout via `ORCHESTRATOR_ENGINE_SRC`) |
 | JusCode workflows | `t3/*.ts` (see README "JusCode workflows"); `bin/install-t3-workflows <ref>` copies them at one ref into `~/.t3/workflows/` (`--check` compares), `bin/link-t3-workflows` links them for live editing, and the server log (`~/.t3/userdata/logs/server.trace.ndjson`, "Workflows registered") shows what loaded |
+| JusCode workflow tests | `JUSCODE_SRC=<juscode checkout, installed> node --test t3/test/workflows.test.ts` after any change in `t3/`; `node t3/test/picks.ts` too after a change in `t3/lib/types.ts` (asks the real model through the `claude` login). Not in CI: put the results in the PR |
+| JusCode workflow skills | `bin/sync-t3-skills <commit>` rewrites `t3/lib/skills/` from `ugudlado/agent-skills`; never edit those copies |
 | Build / Dev | none (releases build plugins with `orchestrator pack`, see README) |
 
 ## Read before you change
