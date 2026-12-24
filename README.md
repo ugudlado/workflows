@@ -40,18 +40,39 @@ for tooling that expects a `skills/` tree.
 
 Both use the same role skills (`develop`, `explorer`, `developer`, `code-reviewer`, `learner`), so a lesson about how a step should be done belongs in the skill or the step adapter and reaches both. The JusCode workflows do not run the YAML recipes.
 
+Start with `task` for anything: it picks the workflow, says which and why, and starts it.
+
+```sh
+juscode workflow start task --key <run name> \
+  --input '{"project":"/path/to/repo","task":"your words, or the ticket'"'"'s text"}'
+```
+
 | Workflow | What it does |
 | --- | --- |
+| `task` | Picks one of the seven below from the text, and asks you when two fit about as well. `"type"` in the input skips the picking. Picked wrong: cancel the run it started and start again with `"type"`. |
+| `ask` | Answers a question with its sources; asks one question back when yours is unclear. Changes nothing. |
+| `research` | Writes a report with a source for every finding; a second agent opens the sources, up to 2 rounds. The report is `<project>/.tmp/workflows/<name>-<run>/report.md`. |
+| `review` | Reads one pull request without checking it out or running its code, shows you the comment, and posts exactly that text if you say so. |
+| `general` | Anything else: plan, your approval (always), does the plan and only the plan, a second agent checks the result, up to 2 rounds. |
 | `quick-fix` | One small change, up to 2 review rounds, PR. Stops if it is not small. |
 | `feature` | Plan (no code), your approval, build, up to 3 review rounds, PR. |
 | `bugfix` | Root-cause analysis, your approval, minimal fix, review, PR with a "Root cause" section. `"hotfix": true` skips the approval when the bug reproduced. |
-| `weekly-learnings` | Mondays 10:00: reads the week's runs, proposes changes to these files, the recipes' step adapters and the skills, and opens PRs for what you approve. Logged in `docs/workflow-learnings.md`. |
+| `weekly-learnings` | Mondays 10:00: reads the week's runs, proposes changes to these files, the recipes' step adapters and the skills, and opens PRs for what you approve. It looks for wrong picks, and for kinds of work that keep landing in `general` and deserve a workflow. Proposals you don't answer in 6 days come back the next Monday. Logged in `docs/workflow-learnings.md`. |
+
+What `task` never decides for you: `"hotfix"` (skips an approval) and `"force"` (skips the check for work in flight) come from your input only. It can pick `quick-fix`, which has no plan approval; its pull request still waits for you, as every one does. The agents that only read (the picker, `ask`, `research`, `review`, `general`'s planner and every checker of those) run in plan mode, in which they hold back from writing. That is the agent's own doing as far as we have seen, not a sandbox (see `docs/setup-notes.md`, 2026-12-24). If an approval shows up in such a thread, decline it.
+
+The types and the picking text are in `t3/lib/types.ts`, without anything of JusCode in it, so another tool can pick the same way. After a change there, run `node t3/test/picks.ts` (below, "Tests").
 
 Before creating anything, `quick-fix`, `feature` and `bugfix` check whether the work is already in flight: an open PR or remote branch that names the ticket, or a ticket that has left its unstarted state. If so the run stops and says what it found; `"force": true` in the input goes ahead anyway. A ticket you already moved to In Progress yourself also stops the run; `force` skips the whole check. Unpushed work on another machine only shows through the ticket's state.
 
-They are repo-agnostic: every run takes the repo as input and works in `<repo>/.tmp/worktrees/<name>`, removed with its branch after the PR merges. How each step is done comes from the repo itself: the worktree restores the skills its `skills-lock.json` pins, and the ship step runs the checks its `AGENTS.md` lists. So the workflows live here, once, and each repo pins its skills.
+They are repo-agnostic: every run takes the repo as input, and the ones that change code work in `<repo>/.tmp/worktrees/<name>`, removed with its branch after the PR merges. The ship step runs the checks the repo's `AGENTS.md` lists.
 
-Before it creates the worktree, each workflow checks that the repo's default branch pins the skills its briefs name (`quick-fix`: develop, code-reviewer; `bugfix`: those plus explorer, developer; `feature`: those plus designer, design-reviewer). If one is missing, the step fails and says which. Add it to the lock, merge, and resume the run. `ux-designer` (feature, UI changes only) isn't required.
+**Skills.** How each step is done comes from our role skills, and they are the same on every machine:
+
+- `t3/lib/skills/` holds copies of the ten role skills from [`ugudlado/agent-skills`](https://github.com/ugudlado/agent-skills) at one commit (`COMMIT`). They are installed with the workflows, so a run doesn't depend on what the machine or the repo has. Kittu's core ships eight of them the same way (all but learner and ux-designer).
+- A repo's own copy comes first: in a worktree the one its `skills-lock.json` pins, for `ask` and `review` the one installed in the checkout.
+- `quick-fix`, `bugfix` and `feature` follow develop and the skills it names; `ask` uses explorer, `review` code-reviewer and `weekly-learnings` learner. `general` names in its plan the skills it will use, from what the machine and the project have. `research` follows the project's own research or fact-checking skills if it has any; `agent-skills` has none yet.
+- Improve a skill in `agent-skills`, then run `bin/sync-t3-skills <commit>` here.
 
 To run the same workflows on every machine, install one ref (a tag, for a team) as plain copies:
 
@@ -64,6 +85,17 @@ juscode workflow start feature --key jus-150 \
 ```
 
 Workflows must be on in JusCode (Settings → Labs). `t3/lib/dev.ts` holds the shared steps; a change there needs `juscode service restart`, and so does the first install over links (the install says when). The install leaves files it didn't put there alone, and removes workflows an earlier install added that the new ref no longer has; it records what it installed in `~/.t3/workflows/.installed`. Switching back to links removes the installed `lib/` and the stamp (restart JusCode then); an installed workflow the checkout doesn't have stays until you delete it. A workflow that only makes sense for one repo stays in that repo's `.t3/workflows/` (Jusplay's `mobile-release`).
+
+**Tests.** Both run by hand; CI has no JusCode.
+
+```sh
+# every workflow in JusCode's real engine with stand-in agents, about 10 s
+JUSCODE_SRC=~/code/juscode node --test t3/test/workflows.test.ts
+# the picking text with the real model, through the claude CLI's login, about 1.5 min
+node t3/test/picks.ts
+```
+
+`JUSCODE_SRC` is a checkout of `ugudlado/juscode` with its packages installed (`pnpm install --frozen-lockfile`). `picks.ts` asks the model to pick for each request in `t3/test/picks.json` and prints the misses. When a pick was wrong in real use, add the request there (without names or private details) before changing the text.
 
 ## Tool bindings
 

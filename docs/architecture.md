@@ -30,6 +30,15 @@ canary/run.sh             nightly exec-step exercise
 - Model tiers: `config/models.yaml` maps tier aliases to routes and `step_models` maps step ids to tiers; teams override it with `--models-config` or `~/.orchestrator/models.yaml` (highest layer wins wholesale).
 - Tool roles: `config/bindings.yaml` is empty by default; a team passes `--bindings` files, and the engine gives each step its bindings in `payload.bindings` and `ORCHESTRATOR_BINDINGS`.
 
+## JusCode workflows (`t3/`)
+
+A second set of workflows, for the JusCode server instead of the orchestrator engine (the README compares the two).
+
+- `t3/<name>.ts`: one workflow per file. `task` is the entry point: it picks a type and starts that workflow by name, so the files don't import each other (JusCode would register an imported workflow twice).
+- `t3/lib/dev.ts`: shared steps. `t3/lib/types.ts`: the types of work and the text for picking one, plain data that other tools can use. `t3/lib/skills/`: the role skills the workflows name, copied from `ugudlado/agent-skills` at one commit; a repo's own version wins.
+- `t3/test/`: not installed. `workflows.test.ts` drives every file in JusCode's engine, `picks.ts` measures the picking with the real model.
+- What asks first: `general` before it does anything, `review` before it posts, `feature` and `bugfix` before they write code. An agent's own result never decides whether `general` or `review` asks. `quick-fix` doesn't ask, and `bugfix` with the owner's `"hotfix": true` doesn't once the bug is reproduced; both end in a pull request, which a person merges. `ask` changes nothing, and `research` writes only its own report (and `.tmp/` into `.git/info/exclude` when the repo doesn't ignore it).
+
 ## Data
 
 No database. State and artifacts belong to the engine: run state under the engine's data, artifacts under `ORCHESTRATOR_ARTIFACTS_DIR` (required by exec steps), code in `WORKTREE_PATH`. A consumer repo gets the pack under `.orchestrator/<pack>/` plus a generated `config-lock.yaml` (pack identity, source, per-step contract versions); `orchestrator config update` refreshes it. GEPA optimiser output lives under `steps/*/runs/` and is git-ignored.

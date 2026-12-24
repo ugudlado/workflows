@@ -41,7 +41,7 @@ workflow(
       `${p.hotfix ? "Hotfix" : "Bug fix"} (${repo}): ${p.ticket ?? p.name ?? p.task}`.slice(0, 200),
     );
     yield* inFlight(p, branch);
-    const wt = yield* worktree(p.project, slug, branch, ["develop", "explorer", "developer", "code-reviewer"]);
+    const wt = yield* worktree(p.project, slug, branch);
 
     const rca = yield* agent("diagnose", {
       project: p.project,
@@ -51,7 +51,8 @@ workflow(
       returns: Rca,
       brief: `${context(wt, branch, p)}
 
-Do a root-cause analysis with the explorer skill in diagnosis mode:
+Do a root-cause analysis with the debugger skill. Where these steps differ from it, the steps win:
+the failing test is the one change you make.
 1. Reproduce it. Write the failing test first (red) at the lowest layer that shows the bug.
 2. Trace to the root cause, not the symptom: the line or rule that is wrong and why.
 3. Say why tests and review missed it, and where else the same cause can bite.

@@ -1,0 +1,26 @@
+#!/bin/sh
+# Copies the role skills the JusCode workflows use (t3/lib/skills/) from ugudlado/agent-skills at
+# one commit. The copies are committed, so a change in what instructs the agents is a reviewed
+# diff. Improve a skill in agent-skills, never here.
+#
+#   bin/sync-t3-skills <40-hex commit>
+set -eu
+commit="${1:-}"
+case "$commit" in
+  *[!0-9a-f]* | "") commit="" ;;
+esac
+[ "${#commit}" = 40 ] || {
+  echo "usage: $0 <40-hex commit of ugudlado/agent-skills>" >&2
+  exit 2
+}
+dir="$(cd "$(dirname "$0")/../t3/lib" && pwd)/skills"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+for s in code-reviewer debugger design-reviewer designer develop developer explorer learner qa-tester ux-designer; do
+  curl -fsS --max-time 30 -o "$tmp/$s.md" "https://raw.githubusercontent.com/ugudlado/agent-skills/$commit/$s/SKILL.md"
+done
+echo "$commit" >"$tmp/COMMIT"
+rm -rf "$dir"
+mkdir -p "$dir"
+cp "$tmp"/* "$dir/"
+echo "$(ls "$dir"/*.md | wc -l | tr -d ' ') skills at $commit"
