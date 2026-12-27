@@ -67,13 +67,54 @@ UNSAFE_KEY = re.compile(
 )
 
 
+def config_keys(repo: str, scope: str, name: str) -> list[str]:
+    """The keys the repo sets in one scope, whose file is `name`; none without that file (git lists it as an error)."""
+    if not os.path.lexists(Path(repo, git(repo, "rev-parse", "--git-path", name))):
+        return []
+    return git(repo, "config", scope, "--name-only", "--list").splitlines()
+
+
+def unsafe_keys(keys: list[str]) -> list[str]:
+    return sorted({k for k in keys if UNSAFE_KEY.match(k.lower())})
+
+
+def raw_config_keys(repo: str) -> list[str]:
+    """Best effort, to explain a config git can't load: the keys in the repo's config files, includes not followed.
+
+    Inside such a repo every git command fails, even rev-parse, so find the files by hand and read them from outside.
+    """
+    try:
+        gitdir = Path(repo).resolve() / ".git"
+        if gitdir.is_file():  # a linked worktree
+            gitdir = gitdir.parent / gitdir.read_text(encoding="utf-8").strip().removeprefix("gitdir: ")
+        link = gitdir / "commondir"
+        common = gitdir / link.read_text(encoding="utf-8").strip() if link.is_file() else gitdir
+    except (OSError, UnicodeDecodeError):
+        return []
+    files = (common / "config", gitdir / "config.worktree")
+    return [
+        k
+        for f in files
+        for k in git("/", "config", "--file", str(f), "--no-includes", "--name-only", "--list", check=False).splitlines()
+    ]
+
+
 def check_repo_config(repo: str) -> None:
-    """Refuse when the repo's local or worktree config could redirect an authenticated request."""
-    for scope in ("--local", "--worktree"):
-        out = git(repo, "config", scope, "--name-only", "--list", check=False)
-        bad = sorted({k for k in out.splitlines() if UNSAFE_KEY.match(k.lower())})
-        if bad:
-            raise ForgeError(f"the repo's git config sets {', '.join(bad)}; remove them before the run pushes")
+    """Refuse when the repo's local or worktree config could redirect an authenticated request, or can't be read."""
+    try:
+        keys = config_keys(repo, "--local", "config")
+        # Without the extension git ignores config.worktree, and --worktree fails in a repo with linked worktrees.
+        if "extensions.worktreeconfig" in keys and (
+            git(repo, "config", "--local", "--type=bool", "--get", "extensions.worktreeConfig") == "true"
+        ):
+            keys += config_keys(repo, "--worktree", "config.worktree")
+    except ForgeError as e:
+        bad = unsafe_keys(raw_config_keys(repo))
+        hint = f"; it sets {', '.join(bad)}, remove them before the run pushes" if bad else ""
+        raise ForgeError(f"can't read the repo's git config ({e}){hint}") from e
+    bad = unsafe_keys(keys)
+    if bad:
+        raise ForgeError(f"the repo's git config sets {', '.join(bad)}; remove them before the run pushes")
 
 
 def repo_slug(repo: str) -> tuple[str, str] | None:
