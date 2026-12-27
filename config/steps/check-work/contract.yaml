@@ -1,0 +1,13 @@
+id: check-work
+version: 1
+kind: judgment
+prompt: SKILL.md
+max_turns: 40
+tools: [fs.read, fs.write, fs.list, shell.run, git.status, git.diff]
+side_effects: []
+in:
+  plan: { artifact: work-plan.md }
+  result: { artifact: work-result.md }
+out:
+  check: { artifact: work-check.md }
+  verdict: { type: enum, values: [pass, needs_work], fail_on: [needs_work] }

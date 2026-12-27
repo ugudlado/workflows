@@ -1,0 +1,14 @@
+id: do-work
+version: 1
+kind: judgment
+prompt: SKILL.md
+max_turns: 120
+tools: [fs.read, fs.write, fs.list, shell.run, shell.test, git.status, git.diff, git.commit]
+side_effects: [write:workspace]
+in:
+  plan: { artifact: work-plan.md }
+  check: { artifact: work-check.md, optional: true }
+out:
+  result: { artifact: work-result.md }
+  # await_input: a blocker only the person can clear; omit otherwise.
+  outcome: { type: enum, values: [done, await_input], optional: true }

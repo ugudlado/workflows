@@ -1,0 +1,16 @@
+name: general
+version: 1
+summary: Any other job. Plans it, asks you before anything changes, does exactly the plan, and has a second agent check it.
+inputs:
+  ticket: { type: string }
+# For work that is not one repository's code change: notes, tickets, documents, a one-off job, setting something up.
+# The plan lists every change; do-work makes those and nothing else.
+steps:
+  - plan-work
+  - { gate: plan-signoff, show: [plan], approve_as: do_token }
+  - id: do-work
+    requires: do_token
+  - id: check-work
+    on_failure: do-work
+    max_retries: 2
+  - workflow-report

@@ -1,5 +1,6 @@
 name: research
 version: 5
+summary: Weighs many sources into a checked report, with a storyline you approve and the deliverables you need.
 inputs:
   ticket: { type: string }
 # Research workflow.

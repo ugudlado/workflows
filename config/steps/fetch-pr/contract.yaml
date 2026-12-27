@@ -1,0 +1,9 @@
+id: fetch-pr
+version: 1
+kind: exec
+run: script.sh
+tools: [git.fetch]
+side_effects: [write:git]
+in: {}
+out:
+  pr_info: { artifact: pr-info.json } # {repo, number, url, head, base, base_branch}

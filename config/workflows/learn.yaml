@@ -1,5 +1,6 @@
 name: learn
 version: 1
+summary: Reads finished runs and writes what they teach back into these workflows.
 inputs: {}
 # Nightly learning pass. dev/feature/bugfix no longer learn inline: they end
 # at their own report and leave the retro to this workflow, which a scheduler

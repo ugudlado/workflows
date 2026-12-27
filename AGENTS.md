@@ -1,6 +1,6 @@
 # Working on workflows (for agents)
 
-workflows is a content pack for the [orchestrator](https://github.com/ugudlado/orchestrator) engine: workflow recipes (`feature`, `bugfix`, `dev`, `paperclip`, `ask`, `research`, `learn`), step contracts, and step-owned adapters (`SKILL.md` charters plus scenarios and metrics). The repo is mostly YAML, Markdown and shell scripts, with a pytest suite that runs against an engine checkout. Portable role skills live in `ugudlado/agent-skills`, not here. [README.md](README.md) is the full guide (layout, tool bindings, protocol v2, install into a consumer repo, plugin publishing).
+workflows is a content pack for the [orchestrator](https://github.com/ugudlado/orchestrator) engine: workflow recipes (`feature`, `bugfix`, `quick-fix`, `dev`, `paperclip`, `ask`, `research`, `review`, `general`, `learn`), step contracts, and step-owned adapters (`SKILL.md` charters plus scenarios and metrics). The repo is mostly YAML, Markdown and shell scripts, with a pytest suite that runs against an engine checkout. Portable role skills live in `ugudlado/agent-skills`, not here. [README.md](README.md) is the full guide (layout, tool bindings, protocol v2, install into a consumer repo, plugin publishing).
 
 ## Commands
 
@@ -30,6 +30,7 @@ There is no package manifest. The engine owns the tooling, so tests run from an 
 
 - CI (`.github/workflows/ci.yml`) clones the engine (`ORCHESTRATOR_REF`) and runs the pytest suite in `config/tests`; the shell tests are non-blocking. A nightly canary and a tag-triggered plugin publish also exist. Run the pytest suite locally before you push or merge.
 - Agent steps keep `prompt: SKILL.md` colocated with their charter, metrics and scenarios. Script steps use `run: script.sh` (or shared `config/lib/…`) with no fake prompt. Workflow YAML lists step ids only; contracts live in `config/steps/<id>/contract.yaml`. Don't use `extends`, and don't copy portable role rules into a step: the adapter tells the agent to read the installed role skill and binds its result to workflow files.
+- `config/` is the source of truth for workflows (README, "The common set"): add or change one here, never only in a host (`t3/`, Kittu, the Pi plugin).
 - Step model choice lives in `config/models.yaml` (`step_models`), never in a contract's `model:` (the engine rejects it).
 - `skills/<alias>` are tracked compat symlinks to `config/steps/<id>`; keep them in step when a step is renamed. Role aliases: designer=design, code-reviewer=code-review, design-reviewer=design-review, developer=implement, ux-designer=ux-design, ux-reviewer=ux-critique; explore and diagnose share explorer; learn keeps its name.
 - GEPA run output (`**/runs/`) is git-ignored; don't commit it or rely on it in contracts.

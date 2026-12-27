@@ -1,5 +1,6 @@
 name: dev
 version: 1
+summary: "Not sure which? Decides between feature, fix, hotfix and quick change, then takes that path to a pull request."
 inputs:
   ticket: { type: string }
 # One workflow for features, bugfixes, hotfixes and quick changes. Every path

@@ -1,5 +1,6 @@
 name: feature
 version: 7
+summary: Something new or a deliberate change. Designs it, asks you, builds it, reviews it and opens a pull request.
 inputs:
   ticket: { type: string }
 steps:
