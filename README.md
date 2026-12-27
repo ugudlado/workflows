@@ -30,7 +30,8 @@ for tooling that expects a `skills/` tree.
 
 ## The common set
 
-`config/` is the source of truth for workflows: which there are, their steps, gates and models. Change one here, and let every
+`config/` is the source of truth for workflows: which there are, their steps and gates. A workflow names no model: whoever drives it
+picks one per step from what it has (`models.yaml` is only the standalone driver's choice). Change one here, and let every
 host read it from here; a host adds only how it runs a step and shows it. Each kind of work in `t3/lib/types.ts`, which JusCode and Kittu pick
 from, has a recipe of the same name:
 
