@@ -1,5 +1,6 @@
 name: ask
 version: 1
+summary: Answers one question with its sources, and changes nothing.
 inputs:
   ticket: { type: string }
 # Ask workflow: one question, one sourced answer. No worktree, branch, gate or PR.

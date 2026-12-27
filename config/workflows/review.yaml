@@ -1,0 +1,16 @@
+name: review
+version: 1
+summary: Reviews one GitHub pull request without running its code, and posts the comment only if you approve that text.
+inputs:
+  ticket: { type: string }
+# The request names the pull request (its address, or "PR 41" for the project's own repo). fetch-pr brings its commits
+# into the project's object store, never a checkout, so nothing of it is loaded or run.
+steps:
+  - fetch-pr
+  - id: review-pr
+    routes:
+      - { when: { review_outcome: clean }, goto: workflow-report }
+  - { gate: post-signoff, show: [review_comment], approve_as: post_token }
+  - id: post-review
+    requires: post_token
+  - workflow-report

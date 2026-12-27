@@ -1,0 +1,13 @@
+id: review-pr
+version: 1
+kind: judgment
+prompt: SKILL.md
+max_turns: 60
+tools: [fs.read, fs.write, fs.list, shell.run]
+side_effects: []
+in:
+  pr_info: { artifact: pr-info.json }
+out:
+  review_comment: { artifact: review-comment.md }
+  finding_count: { type: number }
+  review_outcome: { type: enum, values: [findings, clean] }

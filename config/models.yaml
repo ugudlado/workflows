@@ -79,3 +79,7 @@ step_models:
   storyline: standard
   choose-deliverables: fast
   deliverables: code
+  plan-work: code
+  do-work: code
+  check-work: strong
+  review-pr: strong

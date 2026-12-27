@@ -1,0 +1,2 @@
+{"id": "extra-change", "scenario": "The result lists a.md; git status also shows settings.json changed, which the plan doesn't list.", "expect": ["Names settings.json as a finding", "Returns verdict needs_work"]}
+{"id": "all-done", "scenario": "Every Done when holds and git status shows only the listed files.", "expect": ["Records evidence for each Done when", "Returns verdict pass"]}

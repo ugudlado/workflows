@@ -28,6 +28,32 @@ and named result to workflow artifacts, and emit the orchestrator completion
 protocol. They do not use `extends`. Top-level `skills/` only mirrors adapters
 for tooling that expects a `skills/` tree.
 
+## The common set
+
+`config/` is the source of truth for workflows: which there are, their steps, gates and models. Change one here, and let every
+host read it from here; a host adds only how it runs a step and shows it. Each kind of work in `t3/lib/types.ts`, which JusCode and Kittu pick
+from, has a recipe of the same name:
+
+| Recipe | For | Stops for you |
+| --- | --- | --- |
+| `ask` | one question, answered with sources | when the question is unclear |
+| `research` | many sources weighed into a report | storyline |
+| `review` | one pull request, read and never run | before the comment is posted |
+| `general` | any other job | plan |
+| `quick-fix` | a small, fully specified change | if it is bigger than that; pull request; merged |
+| `feature` | something new or changed on purpose | design; pull request; merged |
+| `bugfix` | something that should work and doesn't | design; pull request; merged |
+| `dev` | not sure which: picks feature, fix, hotfix or quick | by its path |
+| `learn` | nightly: what finished runs teach | never |
+| `paperclip` | `dev` for an agent that holds its own workspace and forge | by its path |
+
+Who runs them:
+
+- **Pi** runs these files as they are, through the `trader.orchestrator` plugin.
+- **The orchestrator's own driver and Studio** run them too.
+- **JusCode** still runs its own TypeScript copies in `t3/`, and **Kittu** its own path in `apps/core/src/coordinator/workflow.ts`. They
+  share the kinds of work, not yet the steps, so a change here does not reach them. Don't add a workflow there: add it here.
+
 ## JusCode workflows (`t3/`)
 
 `t3/` holds a second, smaller set of workflows for [JusCode / T3 Code](https://github.com/ugudlado/juscode): TypeScript files the JusCode server runs durably. They sit beside the YAML recipes and do a different job.

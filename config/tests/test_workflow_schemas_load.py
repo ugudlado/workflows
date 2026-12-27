@@ -149,7 +149,7 @@ def _post_merge_workflows():
 
 
 def test_post_merge_workflow_set_is_expected():
-    assert set(_post_merge_workflows()) == {"feature", "bugfix", "dev", "paperclip"}
+    assert set(_post_merge_workflows()) == {"feature", "bugfix", "dev", "paperclip", "quick-fix"}
 
 
 @pytest.mark.parametrize("schema_name", _post_merge_workflows())

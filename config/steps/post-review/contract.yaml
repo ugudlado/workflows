@@ -1,0 +1,11 @@
+id: post-review
+version: 1
+kind: exec
+run: script.sh
+tools: [forge.pr]
+side_effects: [write:remote]
+in:
+  pr_info: { artifact: pr-info.json }
+  review_comment: { artifact: review-comment.md }
+out:
+  comment_url: { type: string }

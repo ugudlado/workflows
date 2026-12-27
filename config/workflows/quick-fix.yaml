@@ -1,0 +1,35 @@
+name: quick-fix
+version: 1
+summary: One small, fully specified change, reviewed, with a pull request you approve. Anything bigger asks you first.
+inputs:
+  ticket: { type: string }
+# A small change without a design. triage decides whether it really is small: a "quick" call goes straight to
+# implement, anything else waits at bigger-signoff, where approving means "build it without a design anyway" and the
+# better answer is usually to stop and start `feature` or `bugfix`.
+steps:
+  - check-rerun
+  - create-worktree
+  - load-ticket-context
+  - id: triage
+    routes:
+      - { when: { change_type: quick }, goto: implement }
+  - { gate: bigger-signoff, show: [triage], approve_as: small_token }
+  - id: implement
+    max_retries: 3
+  - id: code-review
+    on_failure: implement
+    max_retries: 3
+  - id: verify-changes
+    on_failure: implement
+  - { gate: pr-signoff, show: [tasks, code_review, verification], approve_as: merge_token }
+  - mark-change-completed
+  - id: fetch-base
+    requires: merge_token
+  - id: open-pr
+    requires: merge_token
+  - id: push-pr
+    requires: merge_token
+  - { gate: pr-merged, show: [pr], approve_as: cleanup_token }
+  - id: remove-worktree
+    requires: cleanup_token
+  - workflow-report

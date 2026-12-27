@@ -1,5 +1,6 @@
 name: paperclip
 version: 1
+summary: The dev path for an agent that already has a workspace and its own GitHub access.
 inputs:
   ticket: { type: string }
 # The dev workflow for a Paperclip Dev lead, who drives it with `orch` (a driver

@@ -1,5 +1,6 @@
 name: bugfix
 version: 4
+summary: "Something that should work and doesn't. Finds the cause, asks you, fixes it, reviews it and opens a pull request."
 inputs:
   ticket: { type: string }
 steps:
