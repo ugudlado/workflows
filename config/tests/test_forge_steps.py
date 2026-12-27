@@ -204,7 +204,7 @@ def test_push_pr_takes_a_pr_opened_by_hand(run):
 @pytest.mark.parametrize(
     "key,value",
     [("url.https://evil.example/.insteadOf", "file://"), ("http.proxy", "http://evil.example:8080"),
-     ("remote.origin.pushurl", "https://evil.example/x.git"), ("include.path", "/tmp/x")],
+     ("remote.origin.pushurl", "https://evil.example/x.git")],
 )
 def test_push_pr_refuses_repo_config_that_could_redirect_the_token(run, key, value):
     (run["art"] / "pr.md").write_text(PR_MD)
@@ -212,6 +212,62 @@ def test_push_pr_refuses_repo_config_that_could_redirect_the_token(run, key, val
     out = step("push-pr", run["env"])
     assert out["status"] == "await_input" and key.lower() in out["outputs"]["ask"].lower()
     assert not git(run["bare"], "branch", "--list", "feature/r1")
+
+
+def refused_push(run) -> str:
+    """Run push-pr, which must not push or reach GitHub; its question."""
+    (run["art"] / "pr.md").write_text(PR_MD)
+    out = step("push-pr", run["env"])
+    assert out["status"] == "await_input" and "won't send the token" in out["outputs"]["ask"]
+    assert FakeGitHub.calls == [] and not git(run["bare"], "branch", "--list", "feature/r1")
+    return out["outputs"]["ask"]
+
+
+@pytest.mark.parametrize("root", ["repo", "wt"])
+@pytest.mark.parametrize("scope", ["--local", "--worktree"])
+@pytest.mark.parametrize("content", [None, "no git config\n"], ids=["missing", "broken"])
+def test_push_pr_refuses_an_include_whether_or_not_git_can_read_it(run, tmp_path, root, scope, content):
+    included = tmp_path / "included"
+    if content is not None:
+        included.write_text(content)
+    if scope == "--worktree":
+        git(run["repo"], "config", "extensions.worktreeConfig", "true")
+    run["env"]["REPO_ROOT"] = str(run[root])
+    git(run[root], "config", scope, "include.path", str(included))
+    assert "include.path" in refused_push(run)
+
+
+def test_push_pr_refuses_a_repo_config_git_cannot_read(run):
+    with (run["repo"] / ".git" / "config").open("a") as f:
+        f.write("[broken\n")
+    assert "bad config line" in refused_push(run)
+
+
+def test_push_pr_refuses_a_worktree_config_git_cannot_read(run):
+    git(run["repo"], "config", "extensions.worktreeConfig", "true")
+    (run["repo"] / ".git" / "config.worktree").write_text("[broken\n")
+    assert "bad config line" in refused_push(run)
+
+
+def test_push_pr_refuses_unsafe_worktree_config(run):
+    git(run["repo"], "config", "extensions.worktreeConfig", "true")
+    git(run["repo"], "config", "--worktree", "http.proxy", "http://evil.example:8080")
+    assert "http.proxy" in refused_push(run)
+
+
+@pytest.mark.parametrize("extension", ["true", "false"])
+def test_push_pr_passes_without_a_worktree_config_file(run, extension):
+    # No extension at all is what every other push here runs with (the repo has a linked worktree).
+    (run["art"] / "pr.md").write_text(PR_MD)
+    git(run["repo"], "config", "extensions.worktreeConfig", extension)
+    assert not (run["repo"] / ".git" / "config.worktree").exists()
+    assert step("push-pr", run["env"])["pr_urls"] == "https://github.com/o/r/pull/7"
+
+
+def test_a_repo_without_a_config_file_is_not_refused_for_its_config(run):
+    (run["art"] / "pr.md").write_text(PR_MD)
+    (run["repo"] / ".git" / "config").unlink()
+    assert "not a GitHub repo" in step("push-pr", run["env"])["outputs"]["ask"]
 
 
 def test_push_pr_only_pushes_the_run_branch(run):
