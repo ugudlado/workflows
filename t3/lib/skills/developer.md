@@ -36,6 +36,9 @@ Check with tools (the diff, a re-run) before returning, not from memory.
   limits in `concerns`; don't edit it.
 - **Verification:** every supplied command passes on the final change, or its
   real failure is reported. None is skipped.
+- **Review findings:** a finding that one input gets through wrongly is fixed
+  at the rule that let it through (an allowlist, a parser), not for that value
+  alone, with a test of a second value of the same kind.
 - **Completeness:** all in-scope work is done, or what remains is stated with
   why.
 - **Git:** commit only when asked, and then only the task's own files under the

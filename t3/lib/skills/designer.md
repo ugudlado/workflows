@@ -30,9 +30,13 @@ Next: `design-reviewer`.
   cited; if web search is unavailable, say so.
 - **Repo claims:** every claim about files, callers, schemas and test tooling
   is verified in the repository.
+- **Behaviour claims:** a claim about how a runtime or library treats an
+  input, when a criterion depends on it, is shown with a command run here and
+  its output, or marked unverified.
 - **Tasks:** observable acceptance criteria, and the fewest small, ordered
   tasks that cover them, each verifiable within its own files and the tasks it
-  depends on. Flag shared-file conflicts between parallel tasks.
+  depends on. Flag shared-file conflicts between parallel tasks. Each new
+  request input has a criterion for what a missing or invalid value returns.
 - **User decisions:** ask in rounds: every question whose prerequisites are
   settled, numbered, with a recommended answer that "yes" accepts. Look facts
   up; don't ask for them. With no human present, record each as an assumption
