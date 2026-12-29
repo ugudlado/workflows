@@ -1,0 +1,29 @@
+{
+	"name": "pi-roam-projects-board",
+	"version": "0.1.0",
+	"private": true,
+	"description": "One board for every project: CI on the default branch, pull requests waiting for you, what moves next.",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"license": "MIT",
+	"type": "module",
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p tsconfig.json && biome check . && pi-roam plugin check .",
+		"test": "node --test \"test/*.test.ts\"",
+		"look": "sh scripts/look.sh"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.12.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.12.0",
+		"@types/node": "22.19.19",
+		"typescript": "7.1.1-rc"
+	}
+}

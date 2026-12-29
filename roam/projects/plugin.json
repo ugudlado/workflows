@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ugudlado.projects",
+	"version": "0.1.0",
+	"title": "Projects",
+	"description": "One board for every project: CI on the default branch, pull requests waiting for you, what moves next.",
+	"icon": "monitoring"
+}
