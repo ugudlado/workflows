@@ -1,5 +1,5 @@
 // The code review and the goal check, at the same time.
-import { test } from "./flow.harness.mjs"; import assert from "node:assert/strict"; import { existsSync, writeFileSync } from "node:fs";
+import { test } from "./flow.harness.mjs"; import assert from "node:assert/strict"; import { existsSync, mkdirSync, writeFileSync } from "node:fs"; import { spawn } from "node:child_process";
 import { place, go, pr, remote, promptsOf, act, write } from "./flow.harness.mjs";
 const is = (r, status, words = /./) => { assert.equal(r.result.status, status, JSON.stringify(r.result)); assert.match(r.result.report.join("\n"), words); };
 const none = () => assert.fail("no agent may run"); const quick = { plan: [{ kind: "quick" }] };
@@ -67,4 +67,36 @@ test("nothing is cleaned while the other one still works, and a file that Git do
 test("a file changed without a commit: no verdict counts, and in the end a person is asked", async () => {
   const p = place(); const r = await go(p, { agents: { ...quick, verify: [(q, x, step) => { write(q, "a.txt", "good for me\n"); return act(q, step); }] }, answers: ["stop"] });
   is(r, "stopped"); assert.match(r.said.questions[0], /nothing that they found counts/); assert.equal(again(r, "review"), 4); assert.equal(again(r, "build"), 1); assert.deepEqual(remote(p), ["main"]); assert.equal(pr(p), undefined);
+});
+/** A program that really runs, and what Linux would say of it. */
+function runs(p, { env, parent = 1, tty = 0, name = "node", deaf = false }) {
+  const child = spawn("sh", ["-c", `${deaf ? 'trap "" TERM; ' : ""}while :; do sleep 0.1; done`], { stdio: "ignore" }); const dir = `${p.root}/proc/${child.pid}`; mkdirSync(dir, { recursive: true });
+  writeFileSync(`${dir}/environ`, env.join("\0")); writeFileSync(`${dir}/comm`, `${name}\n`); writeFileSync(`${dir}/stat`, `${child.pid} (a) (b c) S ${parent} 7 7 ${tty} -1\n`);
+  return { child, gone: () => child.signalCode };
+}
+/** A place whose worktree has this name. */
+function named(name) { const p = place(); p.g(p.repo, "worktree", "move", p.cwd, `${p.root}/${name}`); p.cwd = `${p.root}/${name}`; return p; }
+test("what an agent left running is stopped, also one that does not listen, and nothing else is", async () => {
+  const p = named("make-a-txt-good-0a1b2c3d"); p.calm = true; const all = {}; const here = [`OLDPWD=${p.cwd}`, "PWD=/tmp/x"]; let early;
+  const leave = (q, x, step) => { all.server = runs(p, { env: here }); all.deaf = runs(p, { env: here, name: "vite", deaf: true });
+    mkdirSync(`${p.root}/proc/77`); writeFileSync(`${p.root}/proc/77/comm`, "systemd\n"); all.user = runs(p, { env: here, parent: 77, name: "java" });
+    all.owned = runs(p, { env: here, parent: 78 }); all.person = runs(p, { env: here, tty: 34816 }); all.other = runs(p, { env: ["PWD=/srv/app"] }); early = Object.values(all).map(({ gone }) => gone()); return act(q, step); };
+  try {
+    const r = await go(p, { agents: { ...quick, verify: [(q, x, step) => (all.server ? act(q, step) : leave(q, x, step))] } }); is(r, "done"); await wait(100);
+    assert.deepEqual(early, [null, null, null, null, null, null]);
+    assert.deepEqual(Object.entries(all).map(([name, { gone }]) => [name, gone()]), [["server", "SIGTERM"], ["deaf", "SIGKILL"], ["user", "SIGTERM"], ["owned", null], ["person", null], ["other", null]]);
+    const said = r.said.log.filter((line) => / left /.test(line)); assert.equal(said.length, 1); assert.match(said[0], /^review and verify left 3 running, now stopped: (?=.*node)(?=.*vite)(?=.*java)/);
+  } finally { for (const { child } of Object.values(all)) child.kill("SIGKILL"); }
+});
+test("what it left is stopped also when the agent fails, and a run's worktree counts by its name alone", async () => {
+  const p = named("make-a-txt-good-0a1b2c3d"); let left; const plan = [(q) => { left ??= runs(p, { env: ["NOTES=/tmp/-w-make-a-txt-good-0a1b2c3d/1"] }); return away(); }];
+  try { await assert.rejects(go(p, { agents: { plan } }), /away/); await wait(100); assert.equal(left.gone(), "SIGTERM"); } finally { left?.child.kill("SIGKILL"); }
+});
+test("a run with a name of its own stops nothing: another run's folder may begin with it", async () => {
+  const p = named("fix"); let other; const plan = [(q, x, step) => { other ??= runs(p, { env: [`PWD=${p.root}/fix-2`] }); return act(q, step, { kind: "quick" }); }];
+  try { is(await go(p, { agents: { plan } }), "done"); await wait(100); assert.equal(other.gone(), null); } finally { other?.child.kill("SIGKILL"); }
+});
+test("a look for leftovers that fails costs no step", async () => {
+  const p = named("make-a-txt-good-0a1b2c3d"); p.broken = /cd \/proc /;
+  const r = await go(p, { agents: quick }); is(r, "done"); assert.match(r.said.log.join("\n"), /could not look for what review and verify left running: .*gone/);
 });
