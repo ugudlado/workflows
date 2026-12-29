@@ -9,7 +9,7 @@ import { BACKGROUND_CONTEXT as context, RequestInbox, type SessionId } from "@ea
 import { callAnswer } from "@earendil-works/pi-roam/v1/testing";
 import { Proposal, type Proposed } from "../schedules.ts";
 import type { Patch } from "./page.ts";
-import { type Scheduled, scheduled } from "./schedules-world.ts";
+import { models, type Scheduled, scheduled } from "./schedules-world.ts";
 import { taskIn } from "./task-world.ts";
 
 const line = (marker: object) => `You can confirm it below.\n\n<!-- schedule ${JSON.stringify(marker)} -->`;
@@ -147,6 +147,25 @@ it("asks with a card, and only the press makes, changes, runs or deletes", async
 		}, context);
 		await w.confirm((await say(line({ do: "delete", id }))).request);
 		assert.deepEqual(await all(w), []);
+	} finally {
+		await w.close();
+	}
+});
+
+it("takes the same change of a task twice", async () => {
+	const w = await scheduled();
+	try {
+		const id = await w.add(await w.project("Shop"), { kind: "task" }, models(w));
+		const { revision, name, kind, when, zone } = await w.schedule(id);
+		// As the page may send it: a role with a field that is there and holds nothing.
+		const roles = Object.fromEntries(
+			Object.entries(models(w).roles).map(([step, role]) => [step, { ...role, thinking: undefined }]),
+		);
+		const change = { id, revision, name, kind, text: "Another", when, zone, models: { ...models(w), roles } };
+		const save = () => w.call((held, ctx) => held.change(change as Parameters<typeof held.change>[0], ctx));
+		await save();
+		await save();
+		assert.equal((await w.schedule(id)).revision, revision + 1);
 	} finally {
 		await w.close();
 	}

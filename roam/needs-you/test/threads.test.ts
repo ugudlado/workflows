@@ -334,6 +334,11 @@ describe("threads of schedules", () => {
 		assert.ok(keys(listOf(work(), places, { ...shape, open: "old" }).recent).includes("old"));
 		const busy = work({ runs: [goes("old", 10), over("new", 30)] });
 		assert.deepEqual(keys(listOf(busy, places, shape).working), ["old"]);
+		const paused = work({ runs: [goes("old", 10, { next: ["free memory"] }), over("new", 30)] });
+		assert.deepEqual(
+			listOf(paused, places, shape).working.map(({ key, look }) => [key, look]),
+			[["old", "paused"]],
+		);
 		const asks = work({ runs: [row("old", 10), over("new", 30)] });
 		assert.deepEqual(keys(listOf(asks, places, shape).needs), ["old"]);
 		// The newest one asks: no older one takes its place in "Recent".
