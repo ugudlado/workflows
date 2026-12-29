@@ -8,6 +8,11 @@ Decisions about workflows' tooling and checks, the upkeep log, and gaps that are
 - It reads Actions runs, not check runs: a fine-grained token cannot read those. CI from other systems is not shown.
 - The tokens are read-only and belong to the Pi's user, not the agents'. Fix CI therefore only starts a chat; what that agent can reach is set up apart.
 
+## 2026-12-29: schedules in the page `needs-you/`
+
+- Own code instead of one of the 37 plugins for scheduling that were found (owner, 2026-12-29): none starts Thermoloop tasks, and none can be asked from a chat on Claude Code without an agent tool. The times come from PedroKlein's Routines (MIT, `vendor/routines/`).
+- The plugin now has a server and a worker part, and needs Node 26.15.1 for `Temporal`, as Pi Roam 1.12 itself does.
+
 ## 2026-12-29: `roam/`: review and goal check at the same time, and the page
 
 - Code review and goal check are two Fable agents of one step, side by side (owner, 2026-12-29). It costs one more agent a round and saves the time of the shorter one. First live run: plan 30 s, build 18 s, checks 17 s, both reviews 38 s, a draft pull request after about 2 minutes.

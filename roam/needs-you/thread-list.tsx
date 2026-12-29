@@ -4,6 +4,7 @@
 import { Button, Chip, IconButton, Input, Menu, SkeletonText } from "@earendil-works/elanor-react";
 import {
 	AddIcon,
+	CalendarMonthIcon,
 	ChatBubbleIcon,
 	CheckIcon,
 	CloseIcon,
@@ -19,6 +20,7 @@ import {
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ReactNode } from "react";
 import styles from "./page.module.css";
+import type { Line } from "./schedule-words.ts";
 import type { Listing, Look, Shape, Thread } from "./threads.ts";
 import { ago } from "./words.ts";
 
@@ -63,6 +65,7 @@ export function ThreadRow(props: {
 	const tone = look === "done" ? "positive" : look === "failed" ? "negative" : look === "held" ? "question" : look;
 	const what = kind === "task" ? "Task" : "Chat";
 	const age = ago(Date.now() - at);
+	const line = [thread.scheduled ? "Scheduled" : "", says].filter(Boolean).join(" · ");
 	const attributes = {
 		"aria-current": open || undefined,
 		className: styles.row,
@@ -84,7 +87,7 @@ export function ThreadRow(props: {
 						<span className={`${styles.title} ${styles.oneline}`}>{title}</span>
 						<span className={styles.kindline} data-kind={tone}>
 							<span aria-hidden="true">{ICONS[look]}</span>
-							{says === "" ? what : `${what} · ${says}`}
+							{line === "" ? what : `${what} · ${line}`}
 						</span>
 					</span>
 				</button>
@@ -100,7 +103,7 @@ export function ThreadRow(props: {
 					<span className={styles.hidden}>{what}: </span>
 					<span className={styles.title}>{title}</span>
 					<span className={styles.sub}>
-						<span>{says}</span>
+						<span>{line}</span>
 						<span>{age}</span>
 					</span>
 				</span>
@@ -279,9 +282,11 @@ export function ThreadList(props: {
 	readonly loading: boolean;
 	/** What cannot be read, in words. */
 	readonly notices: readonly string[];
+	/** The row on top; none: no schedules here. */
+	readonly schedules: { readonly says: Line; readonly open: boolean; readonly onOpen: () => void } | undefined;
 	readonly actions: ListActions;
 }) {
-	const { listing, projects, pi, shape, waiting, loading, notices, actions } = props;
+	const { listing, projects, pi, shape, waiting, loading, notices, schedules, actions } = props;
 	const { folded, all, open, search, filter } = shape;
 	const { needs, elsewhere, unfound, found, working, recent, more, groups } = listing;
 	const rows = (label: string, name: string, threads: readonly Thread[], after?: ReactNode) =>
@@ -327,6 +332,21 @@ export function ThreadList(props: {
 				</IconButton>
 			</header>
 			<div className={styles.rows}>
+				{schedules && (
+					<button
+						aria-current={schedules.open || undefined}
+						className={`${styles.row} ${styles.schedules}`}
+						data-schedules=""
+						onClick={schedules.onOpen}
+						type="button"
+					>
+						<CalendarMonthIcon />
+						<span className={styles.grow}>Schedules</span>
+						<span className={schedules.says.tone === "bad" ? styles.bad : styles.muted}>
+							{schedules.says.words}
+						</span>
+					</button>
+				)}
 				{filter.size > 0 && (
 					<div className={styles.filtered}>
 						<Chip.Root
