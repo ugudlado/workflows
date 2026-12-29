@@ -2,6 +2,12 @@
 
 Decisions about workflows' tooling and checks, the upkeep log, and gaps that are known but not yet fixed. Newest first.
 
+## 2026-12-30: `roam/projects/`, a project board
+
+- A board like Hawkeye's home, inside Pi Roam, without depending on Hawkeye: the Pi may not reach the tailnet, and the Mac may be asleep. It reads GitHub itself, so it knows nothing of local checkouts or JusCode threads.
+- It reads Actions runs, not check runs: a fine-grained token cannot read those. CI from other systems is not shown.
+- The tokens are read-only and belong to the Pi's user, not the agents'. Fix CI therefore only starts a chat; what that agent can reach is set up apart.
+
 ## 2026-12-29: `roam/`: review and goal check at the same time, and the page
 
 - Code review and goal check are two Fable agents of one step, side by side (owner, 2026-12-29). It costs one more agent a round and saves the time of the shorter one. First live run: plan 30 s, build 18 s, checks 17 s, both reviews 38 s, a draft pull request after about 2 minutes.

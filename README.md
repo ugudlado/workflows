@@ -20,7 +20,7 @@ config/
   lib/
   models.yaml
 t3/                    # workflows for JusCode
-roam/                  # one workflow for Pi Roam (trial), and in needs-you/ the page for its runs
+roam/                  # one workflow for Pi Roam (trial), the page for its runs (needs-you/) and a project board (projects/)
 skills/                # compat symlinks → config/steps/* (optional for IDEs)
 ```
 
@@ -149,6 +149,7 @@ One workflow, `task`, for any work in a repository, run by [Thermoloop](https://
 - Install: copy `dist/task.js` to `.workflows/scripts/` of the repository. That repository's clone needs a Git identity (`user.name`, `user.email`), and the machine a `gh` login that can push there. The steps run on Harnesses' `claude-code` models `opus`, `sonnet` and `fable`; a role with a step's name (`plan`, `check-answer`, `plan-review`, `build`, `review`, `verify`), in the start or in `.workflows/config.json`, gives it another one. With the argument `local`, or in a repository without a remote, the change stays on the machine and no pull request is opened.
 - Test: `git clone https://github.com/Vzlentin/thermoloop.git`, then in `roam/`, after `npm ci`, `THERMOLOOP_SRC=<that folder> sh run-tests.sh` (it builds first; 50 tests): the made file in a real Git repository, with stand-in agents and a stand-in `gh`, each command and turn run twice as after a crash. Last passed with Thermoloop `77087cc`.
 - `needs-you/`: the Pi Roam plugin with the page for these runs and for chats: one list of threads, New thread with the models of each step, the approval, and the live steps. Its own README says how to install and test it.
+- `projects/`: a Pi Roam plugin with one board for every project: CI on the default branch and waiting pull requests, read from GitHub with read-only tokens. It has no part in a run. Its own [README](roam/projects/README.md) says how to set it up.
 
 ## Tool bindings
 
