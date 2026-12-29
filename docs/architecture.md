@@ -48,6 +48,8 @@ One workflow for Thermoloop on Pi Roam (the README has its steps). `convert.mjs`
 - Agents give their texts and values in the reply, and the script keeps them: Claude's file tools reach only the worktree there, and nobody can change a plan after its approval.
 - Commits, checks, the size of a `quick` change, rebase and push are the script's, never an agent's word. A review's pass counts for one commit, and that one is pushed.
 - Every call can run twice, because Thermoloop repeats an unfinished one after a restart.
+- A step with `beside` runs at the same time as the one before it, in the same worktree. Only the turns run at once; Git is read before and after them. If HEAD or a tracked file changed meanwhile, neither verdict counts. The two are one step: for tries, for the person, and on the page.
+- `needs-you/` is a Pi Roam plugin and has no part in a run: it reads and answers runs through Thermoloop's contract, a copy of which is in its `vendor/`. It knows the steps of `task.yaml` and the words of `flow.js`'s questions; its tests hold both against these files.
 
 ## Data
 

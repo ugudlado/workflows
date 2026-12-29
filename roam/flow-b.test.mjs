@@ -1,4 +1,4 @@
-import { test } from "./flow.harness.mjs"; import assert from "node:assert/strict"; import { writeFileSync, rmSync, mkdirSync, chmodSync } from "node:fs";
+import { test } from "./flow.harness.mjs"; import assert from "node:assert/strict"; import { writeFileSync, rmSync, mkdirSync, chmodSync, existsSync, readFileSync } from "node:fs";
 import { place, go, pr, remote, promptsOf, act, write } from "./flow.harness.mjs";
 const last = (r) => r.result.report.join("\n"); const is = (r, status, words = /./) => { assert.equal(r.result.status, status, JSON.stringify(r.result)); assert.match(last(r), words); };
 const none = () => assert.fail("no agent may run"); const quick = { plan: [{ kind: "quick" }] };
@@ -40,7 +40,7 @@ test("a question of the planner goes to the person, the answer to its chat; it i
   is(r, "done"); assert.match(r.said.questions[0], /Which file\?/); assert.match(promptsOf(r.said, "plan")[1], /person said: a\.txt/); assert.match(promptsOf(r.said, "build")[0], /person said: b/);
 });
 test("a bad answer or a missing file: one repair in the chat, then the person", async () => {
-  const r = await go(place(), { agents: { plan: [() => "none }", (q, x, step) => { assert.match(x, /not complete[\s\S]*JSON/); return act(q, step, { kind: "quick" }); }], review: [{ texts: { "pr.md": null } }, (q, x, step) => act(q, step, { texts: { "pr.md": null } })] }, answers: ["stop"] });
+  const r = await go(place(), { agents: { plan: [() => "none }", (q, x, step) => { assert.match(x, /not complete[\s\S]*JSON/); return act(q, step, { kind: "quick" }); }], verify: [{ texts: { "pr.md": null } }, (q, x, step) => act(q, step, { texts: { "pr.md": null } })] }, answers: ["stop"] });
   is(r, "stopped"); assert.match(r.said.questions[0], /review needs you[\s\S]*pr\.md is missing/);
 });
 test("under way, a bad ticket, no identity, a moved start: stopped, nothing pushed", async () => {
@@ -73,4 +73,30 @@ test("a person who sends a failing quick change to the plan: what was built is g
 test("a builder that leaves for another branch and fails: stopped, that branch is untouched", async () => {
   const p = place(); p.g(p.repo, "branch", "mine", "main"); const at = p.g(p.repo, "rev-parse", "mine");
   const r = await go(p, { agents: { ...quick, build: [(q, x, step) => { q.g(q.cwd, "checkout", "-q", "mine"); return act(q, step, { nothing: true, status: "failed" }); }] } }); is(r, "blocked", /left the branch/); assert.equal(p.g(p.repo, "rev-parse", "mine"), at);
+});
+const STANDARD = { plan: "claude-code/opus", "check-answer": "claude-code/fable", "plan-review": "claude-code/fable", build: "claude-code/sonnet", review: "claude-code/fable", verify: "claude-code/fable" };
+const lineOf = (on) => `Models: ${Object.entries(on).map(([id, name]) => `${id} ${name}`).join(", ")}`;
+test("without a role each step has the model of the YAML, and `*` does not count", async () => {
+  const r = await go(place(), { answers: ["yes"], config: { roles: { "*": { model: "claude-code/haiku" }, reviewer: { model: "claude-code/haiku" } } } });
+  assert.equal(r.result.status, "done"); const { "check-answer": _, ...ran } = STANDARD; assert.deepEqual(r.said.on, ran); assert.equal(r.said.log[0], lineOf(STANDARD));
+});
+test("the role of a step gives its model, also one with a slash in the id; the line says what ran", async () => {
+  const roles = { plan: { model: "codex/gpt-6" }, build: { model: "opencode/zai/glm-6" }, review: { thinking: "high" }, verify: { model: "claude-code/opus" } };
+  const r = await go(place(), { answers: ["yes"], config: { roles } });
+  assert.equal(r.result.status, "done"); assert.deepEqual(r.said.on, { plan: "codex/gpt-6", "plan-review": "claude-code/fable", build: "opencode/zai/glm-6", review: "claude-code/fable", verify: "claude-code/opus" });
+  assert.equal(r.said.log[0], lineOf({ ...STANDARD, plan: "codex/gpt-6", build: "opencode/zai/glm-6", verify: "claude-code/opus" }));
+});
+const LOCAL = ["prepare", "plan", "plan-review", "approve-plan", "build", "check", "review", "ship"];
+for (const [name, given, args, asks] of [["a repository without a remote", { origin: false }, {}, 1], ["`local` in a repository with a remote", {}, { local: true }, 0]])
+  test(`${name}: planned, approved, built and reviewed as always, and the change stays on this machine`, async () => {
+    const p = place(given); const before = p.g(p.repo, "show-ref"); const r = await go(p, { answers: ["yes"], args });
+    is(r, "done", /No pull request: the change stays on this machine, on feature\/make-a-txt-good in /); assert.match(last(r), /Goal check: 2\/2/); assert.deepEqual(r.said.steps, LOCAL);
+    assert.equal(p.g(p.cwd, "rev-list", "--count", `${p.start}..feature/make-a-txt-good`), "1"); assert.match(p.g(p.cwd, "show", "HEAD:a.txt"), /^good/);
+    // `origin` is only asked for, once, and nothing calls GitHub.
+    const out = r.said.cmds.filter((cmd) => /origin|git (fetch|push|ls-remote)|\bgh\b/.test(cmd)); assert.ok(out.length <= asks && out.every((cmd) => cmd === "git remote get-url origin"), out.join("\n"));
+    assert.equal(existsSync(`${p.root}/calls`), false); assert.equal(pr(p), undefined);
+    if (args.local) { assert.deepEqual(remote(p), ["main"]); assert.equal(p.g(p.repo, "show-ref").split("\n").filter((l) => /origin/.test(l)).join(), before.split("\n").filter((l) => /origin/.test(l)).join()); }
+  });
+test("without a remote a stop at the plan builds nothing", async () => {
+  const p = place({ origin: false }); const s = await go(p, { answers: ["stop"] }); is(s, "stopped"); assert.equal(p.g(p.cwd, "rev-parse", "HEAD"), p.start);
 });

@@ -18,6 +18,7 @@ There is no package manifest outside `roam/`. The engine owns the tooling, so te
 | JusCode workflow tests | `JUSCODE_SRC=<juscode checkout, installed> node --test t3/test/workflows.test.ts` after any change in `t3/`; `node t3/test/picks.ts` too after a change in `t3/lib/types.ts` (asks the real model through the `claude` login). Not in CI: put the results in the PR |
 | JusCode workflow skills | `bin/sync-t3-skills <commit>` rewrites `t3/lib/skills/` from `ugudlado/agent-skills`; never edit those copies |
 | Pi Roam workflow | `roam/task.yaml` (see README "Pi Roam workflow"). In `roam/`: `npm ci`, `node convert.mjs` writes `dist/task.js`, `THERMOLOOP_SRC=<thermoloop checkout> sh run-tests.sh` after any change (needs `~/code/agent-skills` or `AGENT_SKILLS`). Not in CI: put the results in the PR |
+| Pi Roam page | `roam/needs-you/`, a plugin with its own `package.json`: `npm ci`, `npm run check`, `npm test` (needs `THERMOLOOP_SRC`, `CHROMIUM_BIN` and free local ports; `WORKFLOWS_SRC=<this worktree>` also holds its words and steps against `roam/`). Not in CI: put the results in the PR |
 | Build / Dev | none (releases build plugins with `orchestrator pack`, see README) |
 
 ## Read before you change

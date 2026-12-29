@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ugudlado.needsyou",
+	"version": "0.0.1",
+	"title": "Needs you",
+	"description": "One page for the Thermoloop runs that wait for you: read, decide, next."
+}
