@@ -1,13 +1,13 @@
 // The line of a run's steps: each with a mark, a name and its time, pressed to read it. On a phone only the marks show,
 // above one line in words. After affectUI's Progress Tracker; no code of it.
 
-import { CheckIcon, CloseIcon, StopCircleIcon } from "@earendil-works/pi-roam/v1/web";
+import { CheckIcon, CloseIcon, MoreHorizIcon, StopCircleIcon } from "@earendil-works/pi-roam/v1/web";
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import styles from "./page.module.css";
 import type { Mark, MarkState } from "./steps.ts";
 import { spent } from "./words.ts";
 
-const SAYS: Record<MarkState, string> = {
+const SAYS: Record<Exclude<MarkState, "paused">, string> = {
 	done: "done",
 	working: "working",
 	waiting: "waits for you",
@@ -16,9 +16,12 @@ const SAYS: Record<MarkState, string> = {
 	todo: "to come",
 };
 
+const saysOf = ({ state, waitsFor }: Mark): string => (state === "paused" ? `waits for ${waitsFor}` : SAYS[state]);
+
 function Sign({ state }: { readonly state: MarkState }) {
 	if (state === "done") return <CheckIcon />;
 	if (state === "working") return <WorkingMark working />;
+	if (state === "paused") return <MoreHorizIcon />;
 	if (state === "failed") return <CloseIcon />;
 	if (state === "stopped") return <StopCircleIcon />;
 	return state === "waiting" ? <b>!</b> : null;
@@ -38,37 +41,40 @@ export function RunLine(props: {
 	return (
 		<nav aria-label="Steps" className={styles.line}>
 			<ol className={styles.steps}>
-				{marks.map(({ id, name, state, ms, times }) => (
-					<li data-state={state} key={id}>
-						<button
-							aria-current={state !== "done" && state !== "todo" ? "step" : undefined}
-							aria-label={[
-								name,
-								SAYS[state],
-								times > 1 ? `ran ${times} times` : "",
-								ms === undefined ? "" : spent(ms),
-							]
-								.filter(Boolean)
-								.join(", ")}
-							aria-pressed={id === shown}
-							className={styles.step}
-							data-state={state}
-							data-step={id}
-							disabled={state === "todo"}
-							onClick={() => onPress(id)}
-							type="button"
-						>
-							<span className={styles.sign}>
-								<Sign state={state} />
-							</span>
-							<span className={styles.name}>{name}</span>
-							<span className={styles.time}>
-								{ms === undefined ? "" : spent(ms)}
-								{times > 1 ? ` · ${times}×` : ""}
-							</span>
-						</button>
-					</li>
-				))}
+				{marks.map((mark) => {
+					const { id, name, state, ms, times } = mark;
+					return (
+						<li data-state={state} key={id}>
+							<button
+								aria-current={state !== "done" && state !== "todo" ? "step" : undefined}
+								aria-label={[
+									name,
+									saysOf(mark),
+									times > 1 ? `ran ${times} times` : "",
+									ms === undefined ? "" : spent(ms),
+								]
+									.filter(Boolean)
+									.join(", ")}
+								aria-pressed={id === shown}
+								className={styles.step}
+								data-state={state}
+								data-step={id}
+								disabled={state === "todo"}
+								onClick={() => onPress(id)}
+								type="button"
+							>
+								<span className={styles.sign}>
+									<Sign state={state} />
+								</span>
+								<span className={styles.name}>{name}</span>
+								<span className={styles.time}>
+									{ms === undefined ? "" : spent(ms)}
+									{times > 1 ? ` · ${times}×` : ""}
+								</span>
+							</button>
+						</li>
+					);
+				})}
 			</ol>
 			<p className={styles.where}>
 				{here === undefined
@@ -76,7 +82,7 @@ export function RunLine(props: {
 					: [
 							`${at + 1} of ${marks.length}`,
 							here.name,
-							here.state === "done" ? "" : SAYS[here.state],
+							here.state === "done" ? "" : saysOf(here),
 							here.ms === undefined ? "" : spent(here.ms),
 						]
 							.filter(Boolean)

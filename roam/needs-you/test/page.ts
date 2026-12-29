@@ -342,6 +342,15 @@ export async function world(
 	};
 }
 
+/** A step of `task` that waits for memory until the test passes it, as `waitForMemory` in `flow.js` does: its marks and its looks. */
+export const memoryGate = (step: string, name: string): string =>
+	[
+		`log("${step} waits: the agents' machine has 900 MB of free memory, and ${step} starts with 2100");`,
+		`phase("${step}", ["free memory", "ship"]);`,
+		`await sh(["sh", "-c", "while [ ! -f ${name} ]; do sleep 0.2; done # MemAvailable"]);`,
+		`phase("${step}", ["ship"]);`,
+	].join("\n");
+
 /** A line of a script that waits until the test passes it (`World.pass`). */
 export const gate = (name: string): string =>
 	`await sh(["sh", "-c", "while [ ! -f ${name} ]; do sleep 0.2; done", "gate"]);`;

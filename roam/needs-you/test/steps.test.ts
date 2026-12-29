@@ -261,6 +261,37 @@ describe("the line of a run", () => {
 		);
 	});
 
+	it("says that a step waits for free memory, or for the machine, which is no step to come", () => {
+		const calls: readonly Call[] = [
+			["build", "agent", 1],
+			["review", "sh", "…"],
+		];
+		const low = { next: ["free memory", "ship"] };
+		const at = (run: Partial<RunView>) => lineOf(detail(calls, run), NOW).find(({ id }) => id === "review")!;
+		assert.deepEqual(line(detail(calls, low)), ["build done", "review paused", "ship todo"]);
+		assert.equal(at(low).waitsFor, "free memory");
+		assert.equal(at({ ...low, waitsFor: "mac-mini" }).waitsFor, "mac-mini");
+		assert.deepEqual([at({ next: ["ship"] }).state, at({ next: ["ship"] }).waitsFor], ["working", undefined]);
+		assert.equal(at({ ...low, state: "waiting" }).state, "waiting");
+		// Any other workflow may call a phase so.
+		assert.deepEqual(line(detail(calls, { ...low, workflow: "other" })).slice(1, 3), [
+			"review working",
+			"free memory todo",
+		]);
+	});
+
+	it("knows why its step last waited for memory", () => {
+		const waits = (step: string, free: number) =>
+			`${step} waits: the agents' machine has ${free} MB of free memory, and ${step} starts with 2100`;
+		const { run, steps } = detail([["review", "sh", "…"]]);
+		const low = (log: string[]) => followedOf({ run, steps: steps as never, log }).low;
+		assert.deepEqual(low([waits("review", 900), waits("review", 800), waits("build", 700)]), {
+			free: "800",
+			needs: "2100",
+		});
+		assert.equal(low([waits("build", 700), "review waits: for something else"]), undefined);
+	});
+
 	it("knows the steps to come of another workflow only as Thermoloop says them", () => {
 		const calls: readonly Call[] = [
 			["one", "sh", 1],

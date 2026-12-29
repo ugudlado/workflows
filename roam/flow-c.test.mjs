@@ -56,6 +56,8 @@ test("both wait for free memory together: one look, one line, and neither starts
   const r = await go(p, { agents: { ...quick, build: [(q, x, step) => { const y = act(q, step); memory(900); return y; }], review: [starts], verify: [starts] } }); is(r, "done");
   assert.deepEqual(r.said.log.filter((line) => /waits/.test(line)), ["review waits: the agents' machine has 900 MB of free memory, and review starts with 2100"]);
   assert.equal(r.said.cmds.filter((cmd) => /MemAvailable/.test(cmd)).length, 5);
+  // What the page's list knows the wait by, and that it has ended.
+  assert.deepEqual(r.said.next, [["review", "free memory", "ship"], ["review", "ship"]]);
 });
 test("nothing is cleaned while the other one still works, and a file that Git does not know is no change", async () => {
   const p = place(); let made = false;

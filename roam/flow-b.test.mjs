@@ -41,6 +41,7 @@ test("after half an hour without memory the person decides: stop, or start with 
   const lastly = () => { assert.equal(slept, 30); return "go"; };
   const r = await go(p, { agents, answers: ["no", "wait", lastly] });
   is(r, "done"); assert.equal(r.said.questions.length, 3); assert.equal(promptsOf(r.said, "build").length, 2); assert.match(r.said.questions[0], /half an hour: the agents' machine has 700 MB/); assert.match(promptsOf(r.said, "build")[1], /npm run -s test` fails/);
+  assert.deepEqual(r.said.next.map(([step, next]) => [step, next]), [["build", "free memory"], ["build", "check"]]);
   const q = place(); q.sleep = () => {}; const s = await go(q, { agents, answers: ["stop"] });
   is(s, "stopped", /stopped it at build: [^]*700 MB[^]*The work is on feature\/make-a-txt-good/); assert.equal(promptsOf(s.said, "build").length, 1);
 });

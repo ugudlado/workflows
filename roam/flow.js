@@ -318,12 +318,20 @@ async function runAgents(step, why) {
 /**
  * Waits until the machine has memory for the agents of `step`: when a server runs out, more than this run stops. After half an
  * hour the person decides. A machine without /proc/meminfo, such as a Mac, is not measured. A result ends the run.
+ *
+ * While it waits, `free memory` is the first of what comes next: the page's list sees only the phase and what follows it, and so
+ * tells a run that waits from one that works.
  */
 async function waitForMemory(step) {
+	const later = steps.slice(find(step.id) + 1).filter(({ beside }) => beside === undefined).map(({ id }) => id);
+	const go = (looks) => {
+		if (looks > 0) phase(step.id, later);
+	};
+
 	for (let look = 0; ; look++) {
 		const free = await sh(["sh", "-c", "awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null || true"]);
 
-		if (free === "" || Number(free) >= MEMORY.free) return undefined;
+		if (free === "" || Number(free) >= MEMORY.free) return go(look);
 		const low = `the agents' machine has ${free} MB of free memory, and ${step.id} starts with ${MEMORY.free}`;
 
 		if (look === MEMORY.minutes) {
@@ -332,10 +340,14 @@ async function waitForMemory(step) {
 			// Only a clear yes starts it: a "wait" must not.
 			while (!YES.includes(answer) && !NO.includes(answer)) answer = plainWord(await input(`I waited half an hour: ${low}. Close something there if you can. Answer "go" to start ${step.id} now, or "stop" to end the run.`));
 
-			return NO.includes(answer) ? end("stopped", `You stopped it at ${step.id}: ${low}`, ...(state.branch ? [`The work is on ${state.branch} in ${cwd}`] : [])) : undefined;
+			return NO.includes(answer) ? end("stopped", `You stopped it at ${step.id}: ${low}`, ...(state.branch ? [`The work is on ${state.branch} in ${cwd}`] : [])) : go(look);
 		}
 
-		if (look === 0) log(`${step.id} waits: ${low}`);
+		if (look === 0) {
+			log(`${step.id} waits: ${low}`);
+			phase(step.id, ["free memory", ...later]);
+		}
+
 		await sleep(60_000);
 	}
 }

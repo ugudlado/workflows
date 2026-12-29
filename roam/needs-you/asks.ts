@@ -18,6 +18,8 @@ export const WORDS = {
 	separator: "\n\n———\n\n",
 	login: 'GitHub is not logged in on the agents\' machine. Log in there with `gh auth login`, then answer "go". Any other answer ends the run.',
 	asked: '\n\n("stop" ends the run.)',
+	/** The first of what comes next, while a step waits for it. */
+	memory: "free memory",
 } as const;
 
 // The reason is greedy: it can hold anything, the whole tail too, so the last tail wins.
@@ -26,6 +28,16 @@ const NEEDS =
 
 const MEMORY =
 	/^I waited half an hour: the agents' machine has \d+ MB of free memory, and ([a-z-]+) starts with \d+\. Close something there if you can\. Answer "go" to start \1 now, or "stop" to end the run\.$/;
+
+const LOW = /^([a-z-]+) waits: the agents' machine has (\d+) MB of free memory, and \1 starts with (\d+)$/;
+
+export type Low = { readonly free: string; readonly needs: string };
+
+/** The megabytes that were free when the step `phase` last began to wait, and those it starts with. */
+export function lowOf(log: readonly string[], phase: string | undefined): Low | undefined {
+	const [, , free, needs] = log.map((line) => LOW.exec(line)).findLast((found) => found?.[1] === phase) ?? [];
+	return free === undefined || needs === undefined ? undefined : { free, needs };
+}
 
 type Some = Pick<Choice, "id" | "label" | "says" | "effect" | "done" | "send"> & Partial<Choice>;
 const choice = (one: Some): Choice => ({ needsReason: false, quotes: false, back: [], danger: false, ...one });

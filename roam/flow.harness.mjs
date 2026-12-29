@@ -49,11 +49,11 @@ export function act(p, step, given = {}) {
 }
 /** `agents[step]`: one entry per turn of the step, each an object for the answer or (p, prompt, step) => reply; the last one repeats. */
 export async function go(p, { agents = {}, answers = [], args = {}, config = {} } = {}) {
-  const said = { prompts: [], questions: [], steps: [], cmds: [], models: {}, on: {}, log: [], chats: new Set() }; const turn = {};
+  const said = { prompts: [], questions: [], steps: [], next: [], cmds: [], models: {}, on: {}, log: [], chats: new Set() }; const turn = {};
   const once = (cmd) => { const a = typeof cmd === "string" ? ["sh", "-c", cmd] : cmd; return spawnSync(a[0], a.slice(1), { cwd: p.cwd, env: p.env, encoding: "utf8" }); };
   const twice = (cmd) => { said.cmds.push([cmd].flat().join(" ")); once(cmd); return once(cmd); };
   const sh = async (cmd, o) => { const r = twice(cmd); if (r.status !== 0) { const m = `${cmd} failed: ${r.stdout}${r.stderr}`; if (o?.settle) return { error: m }; throw new Error(m); } return r.stdout.replace(/\n$/, ""); };
-  const G = { args: { task: "Make a.txt good\nmore", start: p.start, ...args }, config, runId: "r1", cwd: p.cwd, sh, ok: async (c) => twice(c).status === 0, phase: (t) => said.steps.push(t), log: (line) => said.log.push(line), title() {}, sleep: async (ms) => p.sleep(ms), parallel: (thunks) => Promise.all(thunks.map((thunk) => thunk())),
+  const G = { args: { task: "Make a.txt good\nmore", start: p.start, ...args }, config, runId: "r1", cwd: p.cwd, sh, ok: async (c) => twice(c).status === 0, phase: (t, next) => (next === undefined ? said.steps.push(t) : said.next.push([t, ...next])), log: (line) => said.log.push(line), title() {}, sleep: async (ms) => p.sleep(ms), parallel: (thunks) => Promise.all(thunks.map((thunk) => thunk())),
     input: async (q) => { said.questions.push(q); if (answers.length === 0) throw new Error(`no answer for: ${q.slice(0, 600)}`); const a = answers.shift(); return typeof a === "function" ? a(q) : a; },
     session: ({ as, provider, model }, chat = {}) => ({ ask: async (prompt, { settle } = {}) => {
       said.models[as] = model; said.on[as] = `${provider}/${model}`; said.prompts.push([as, prompt]); said.chats.add(chat); const list = agents[as] ?? [{}]; const n = (turn[as] = (turn[as] ?? 0) + 1); const f = list[Math.min(n, list.length) - 1];

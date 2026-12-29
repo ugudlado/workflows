@@ -107,6 +107,11 @@ describe("the list", () => {
 		assert.equal(says(goes("a", 1, { phase: "check-answer" })), "Check of the answer");
 		assert.equal(says(goes("a", 1, { phase: "prepare" })), "Setting up");
 		assert.equal(says(goes("a", 1, { waitsFor: "mac-mini" })), "Waits for mac-mini");
+		const low = { phase: "review", next: ["free memory", "ship"] };
+		assert.equal(says(goes("a", 1, low)), "Review · waits for free memory");
+		assert.equal(says(goes("a", 1, { ...low, waitsFor: "mac-mini" })), "Waits for mac-mini");
+		assert.equal(says(goes("a", 1, { ...low, next: ["ship"] })), "Review · 6 of 7");
+		assert.equal(says(row("a", 1, low)), "Asks you");
 		assert.equal(says(goes("a", 1, { workflow: "other", phase: undefined })), "Working");
 		const report = "Draft pull request: https://github.com/octo/hello/pull/47\nThe rest.";
 		assert.equal(says(over("a", 1, { says: report })), "Draft PR #47");
@@ -170,6 +175,28 @@ describe("the list", () => {
 		assert.deepEqual(asksOf([{ type: "t", raisedAt: 1, conversation: { session: "s" } }]), [
 			{ session: "s", type: "t", at: 1 },
 		]);
+	});
+
+	it("keeps a task that waits for its machine or for memory with those that work, with a look of its own", () => {
+		const runs = [
+			goes("low", 1, { next: ["free memory"] }),
+			goes("away", 2, { waitsFor: "mac-mini" }),
+			goes("busy", 3),
+			over("over", 9),
+		];
+		const got = of({ runs }).groups[0]!.threads;
+		assert.deepEqual(
+			got.map(({ key, look }) => [key, look]),
+			[
+				["busy", "working"],
+				["away", "paused"],
+				["low", "paused"],
+				["over", "done"],
+			],
+		);
+		// What was just answered: the list may not know yet that it goes on.
+		const sent = { low: { question: 1, label: "Started", at: 0 } } as never;
+		assert.equal(of({ runs, sent }).groups[0]!.threads.find(({ key }) => key === "low")!.look, "working");
 	});
 
 	it("shows the working threads and four more, the open one, and keeps folds out of the order", () => {

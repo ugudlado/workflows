@@ -4,7 +4,7 @@
 import type { Ask } from "./asking.ts";
 import { WORDS } from "./asks.ts";
 import { asksIn, needsOf, type SentRuns, waits } from "./queue.ts";
-import { nameOf, pullOf, TASK_STEPS } from "./steps.ts";
+import { nameOf, pauseOf, pullOf, TASK_STEPS } from "./steps.ts";
 import type { RunRow } from "./vendor/thermoloop/extensions/roam/contract.ts";
 import { askedOf, endOf, kindOf } from "./words.ts";
 
@@ -22,7 +22,10 @@ export type Chat = {
 	readonly at: number;
 };
 
-export type Look = "plan" | "question" | "held" | "chat" | "working" | "done" | "failed" | "stopped";
+export type Look = "plan" | "question" | "held" | "chat" | "working" | "paused" | "done" | "failed" | "stopped";
+
+/** Whether it goes on without the person. */
+const goesOn = ({ look }: { readonly look: Look }): boolean => look === "working" || look === "paused";
 
 export type Thread = {
 	/** Its address: the run's key, or `chat/<session>`. */
@@ -78,6 +81,8 @@ const STEPS = TASK_STEPS.filter(([id]) => id !== "check-answer");
 function doing(row: RunRow): string {
 	const { workflow, phase = "", waitsFor } = row;
 	if (waitsFor !== undefined) return `Waits for ${waitsFor}`;
+	const pause = pauseOf(row);
+	if (pause !== undefined) return `${nameOf(workflow, phase)} · waits for ${pause}`;
 	if (phase === "prepare") return "Setting up";
 	const at = workflow === WORDS.workflow ? STEPS.findIndex(([id]) => id === phase) : -1;
 	if (at >= 0) return `${STEPS[at]![1]} · ${at + 1} of ${STEPS.length}`;
@@ -115,7 +120,9 @@ function taskOf(row: RunRow, place: string, needs: boolean, asked: boolean, sent
 		if (asked) return { ...task, says: "Asks you", look: "question" };
 	}
 	if (ended(row)) return { ...task, ...cameTo(row), at: row.endedAt ?? row.startedAt };
-	return { ...task, says: sent ?? doing(row), look: "working" };
+	// What was just answered shows until the list knows it.
+	const paused = sent === undefined && pauseOf(row) !== undefined;
+	return { ...task, says: sent ?? doing(row), look: paused ? "paused" : "working" };
 }
 
 const CHAT_SAYS: Partial<Record<Chat["mark"], string>> = { working: "Working", failed: "Failed", unread: "New answer" };
@@ -163,7 +170,7 @@ export function workOf(input: {
 			.filter((row) => !needy.includes(row))
 			.map((row) => taskOf(row, placeOf(row), false, false, sent[row.key]?.label)),
 		...chats.filter(({ session }) => !first.has(session)).map((chat) => chatOf(chat, undefined)),
-	].toSorted((a, b) => Number(b.look === "working") - Number(a.look === "working") || b.at - a.at);
+	].toSorted((a, b) => Number(goesOn(b)) - Number(goesOn(a)) || b.at - a.at);
 	const groupOf = (place: string, name: string): Group => ({
 		place,
 		name,
@@ -183,7 +190,7 @@ export function workOf(input: {
 /** The threads of a project that show: those that work and four more, and the open one; `all`: every one. */
 export function shownOf(group: Group, all: boolean, open: string): readonly Thread[] {
 	if (all) return group.threads;
-	const most = group.threads.filter(({ look }) => look === "working").length + MORE_THAN;
+	const most = group.threads.filter(goesOn).length + MORE_THAN;
 	return group.threads.filter((thread, at) => at < most || thread.key === open);
 }
 
@@ -247,8 +254,8 @@ export function listOf(work: Work, places: ReadonlySet<string>, shape: Shape): L
 	const base = { needs, elsewhere: work.needs.length - needs.length, unfound: 0, ...none, found: undefined };
 	const rest = work.groups.filter(passes).flatMap((one) => one.threads);
 	const byState = (threads: readonly Thread[]) => ({
-		working: threads.filter(({ look }) => look === "working").toSorted(newest),
-		others: threads.filter(({ look }) => look !== "working").toSorted(newest),
+		working: threads.filter(goesOn).toSorted(newest),
+		others: threads.filter((thread) => !goesOn(thread)).toSorted(newest),
 	});
 	const words = search.toLowerCase().split(/\s+/).filter(Boolean);
 	if (words.length > 0) {
