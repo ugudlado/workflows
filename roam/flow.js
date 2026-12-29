@@ -257,6 +257,46 @@ async function turnsOf(step, prompt, settle) {
 	}
 }
 
+/**
+ * What the agents of a step may leave: programs whose environment names the folder `$1` and whose parent has ended. An agent runs
+ * its commands without a terminal, so one that has a terminal is a person's. Asks each to end, kills it after three seconds, and
+ * prints its name, never its environment. Does nothing on a machine without /proc, such as a Mac.
+ */
+const LEFT = `cd /proc 2>/dev/null || exit 0
+seen=
+for round in 1 2 3 4 5; do
+	found=
+	for p in [0-9]*; do
+		[ "$p" != $$ ] && grep -qsF -e "$1" "$p/environ" || continue
+		set -- "$1" $(sed 's/.*) //' "$p/stat" 2>/dev/null)
+		[ "$6" = 0 ] || continue
+		[ "$3" = 1 ] || [ "$(cat "$3/comm" 2>/dev/null)" = systemd ] || continue
+		name=$(cat "$p/comm" 2>/dev/null)
+		if [ $round -gt 3 ]; then kill -9 "$p"; else kill "$p"; fi 2>/dev/null || continue
+		found=1
+		case " $seen " in *" $p "*) ;; *) seen="$seen $p"; printf '%s\\n' "$name";; esac
+	done
+	[ -n "$found" ] || break
+	sleep 1
+done
+exit 0`;
+
+/** Stops what the agents of `group` left running: each such program holds memory on the machine until somebody finds it. */
+async function stopLeft(group) {
+	// Some variables hold only the folder's name. One without a hash, from a run that was given its key, is no safe sign: `fix` is
+	// also in `fix-2`, where another run may work.
+	const name = cwd.split("/").at(-1);
+
+	if (!/-[0-9a-f]{8}$/.test(name)) return;
+	const said = await sh(["sh", "-c", LEFT, "left", name], { settle: true });
+
+	// It is no reason to lose the step's work.
+	if (said.error !== undefined) return log(`could not look for what ${group.map(({ id }) => id).join(" and ")} left running: ${oneLine(said.error).slice(-160)}`);
+	const left = said.split("\n").filter(isText);
+
+	if (left.length > 0) log(`${group.map(({ id }) => id).join(" and ")} left ${left.length} running, now stopped: ${short(left.join(", "), 160)}`);
+}
+
 /** The agent of a step, and at the same time the one beside it. The step passes when both do. */
 async function runAgents(step, why) {
 	const stopped = await waitForMemory(step);
@@ -270,7 +310,13 @@ async function runAgents(step, why) {
 	// Both get what the last round found, so that each knows of the other's findings.
 	const prompts = group.map((one) => promptOf(one, before, place, why ?? (together ? state.found : undefined)));
 	// Only the turns run at once: a restart finds each again by its prompt, and two equal commands it could mix up.
-	const ends = await parallel(group.map((one, n) => () => turnsOf(one, prompts[n], together)));
+	let ends;
+
+	try {
+		ends = await parallel(group.map((one, n) => () => turnsOf(one, prompts[n], together)));
+	} finally {
+		await stopLeft(group);
+	}
 
 	for (const [n, { repairs }] of ends.entries()) for (const each of repairs) log(`${group[n].id}: ${short(oneLine(each), 200)}`);
 	// The chat of a turn that failed may never have begun, and then the next turn needs the whole brief.
