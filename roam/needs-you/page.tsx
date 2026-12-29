@@ -17,19 +17,23 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Asking, useAsking } from "./asking.ts";
 import { ChatPane } from "./chat.tsx";
 import { useFolded, useMemory, useView } from "./desk.ts";
-import { type Draft, EMPTY, useStarted } from "./drafts.ts";
+import { type Changing, type Draft, EMPTY, useStarted } from "./drafts.ts";
 import { COMMANDS, useKeys } from "./keys.ts";
 import { useLate } from "./late.ts";
 import { picksOf } from "./models.ts";
-import { ProjectPage, type Starter } from "./new-thread.tsx";
+import { ProjectPage } from "./new-thread.tsx";
 import styles from "./page.module.css";
 import type { PageRoute } from "./page-route.ts";
 import { type Places, usePlaces } from "./places.ts";
 import { moved, nextNeed, type SentRuns, settled } from "./queue.ts";
 import { RunPane } from "./run.tsx";
+import { rowWords } from "./schedule-words.ts";
+import { SchedulesPage } from "./schedules-page.tsx";
+import type { Starter } from "./task-setup.tsx";
 import { useRunsList } from "./thermoloop.ts";
 import { ThreadList } from "./thread-list.tsx";
 import { agentAsks, chatKey, filterOf, listOf, type Shape, type Work, workOf } from "./threads.ts";
+import { type Scheduling, useSchedules } from "./use-schedules.ts";
 import { type RunRow, Runs } from "./vendor/thermoloop/extensions/roam/contract.ts";
 
 const NONE = [] as const;
@@ -89,7 +93,8 @@ export function NeedsYou({ route }: AppProps<PageRoute>) {
 	const tasks = useTasks();
 	const places = usePlaces();
 	const asking = useAsking();
-	return <Threads asking={asking} places={places} route={route} tasks={tasks} />;
+	const scheduling = useSchedules();
+	return <Threads asking={asking} places={places} route={route} scheduling={scheduling} tasks={tasks} />;
 }
 
 function toggled(set: ReadonlySet<string>, one: string): ReadonlySet<string> {
@@ -109,8 +114,9 @@ function Threads(props: {
 	readonly tasks: Tasks;
 	readonly places: Places;
 	readonly asking: Asking;
+	readonly scheduling: Scheduling;
 }) {
-	const { route, tasks, places, asking } = props;
+	const { route, tasks, places, asking, scheduling } = props;
 	const narrow = useNarrowViewport();
 	const links = useLinks();
 	const root = useRef<HTMLElement>(null);
@@ -121,12 +127,14 @@ function Threads(props: {
 	// What was written in New thread, and the keys of the starts that did not work yet: kept while the page is open.
 	const draft = useRef<Draft>(EMPTY);
 	const keys = useRef(new Map<string, string>());
+	const changing = useRef(new Map<string, Changing>());
 	const { remember, textOf } = useStarted();
 	const picked = route.value;
 	const { rows } = tasks;
 	const { pi, projects, chats } = places;
 	const { asks } = asking;
-	const work = workOf({ pi: pi ?? "", projects, chats, runs: rows, asks, sent: answered });
+	const { starts, schedules } = scheduling;
+	const work = workOf({ pi: pi ?? "", projects, chats, runs: rows, asks, sent: answered, starts, schedules });
 	const { group, filter, setGroup, setFilter } = useView();
 	// Not kept.
 	const [search, setSearch] = useState("");
@@ -182,6 +190,11 @@ function Threads(props: {
 		// With none, the page stays on the run and follows it.
 		if (next !== undefined) route.replace(next);
 	};
+	/** New thread as a schedule, in the place of the thread that was open. */
+	const newSchedule = () => {
+		draft.current = { ...draft.current, later: true };
+		newThread();
+	};
 	const startAgain = (key: string, place: string, models: Readonly<Record<string, string>> | undefined) => {
 		const text = textOf(key);
 		draft.current = { kind: "task", text: text ?? "", picks: picksOf(models), lost: text === undefined };
@@ -194,9 +207,11 @@ function Threads(props: {
 	};
 	useCommand(COMMANDS.newThread, newThread);
 	const blank = picked === "";
+	const scheduled = picked.startsWith("schedules/") ? picked : undefined;
 	const chat = picked.startsWith("chat/") ? chats.find((one) => chatKey(one.session) === picked) : undefined;
 	const project = picked.startsWith("project/") ? picked.slice("project/".length) : undefined;
-	const run = blank || picked.startsWith("chat/") || project !== undefined ? undefined : picked;
+	// Only a run's key has no slash.
+	const run = blank || picked.includes("/") ? undefined : picked;
 	const row = rows.find((one) => one.key === run);
 	const loading = !tasks.read || !places.read;
 	const overdue = useLate(!loading && picked.startsWith("chat/") && chat === undefined, ARRIVE_MS);
@@ -205,7 +220,8 @@ function Threads(props: {
 		places.failed ? "Some projects or chats cannot be read now." : undefined,
 		asking.missing ? "Pi Roam's Inbox cannot be read now: chats that ask you may be missing." : undefined,
 	].filter((one) => one !== undefined);
-	const nothing = !loading && projects.length === 0 && work.needs.length === 0 && work.groups.length === 0;
+	const nothing =
+		!loading && projects.length === 0 && work.needs.length === 0 && work.groups.length === 0 && !schedules.length;
 	const name =
 		project === undefined
 			? undefined
@@ -276,6 +292,13 @@ function Threads(props: {
 							loading={loading}
 							notices={notices}
 							pi={pi ?? ""}
+							schedules={
+								scheduling.held && {
+									says: rowWords(schedules, Date.now()),
+									open: scheduled !== undefined,
+									onOpen: () => open("schedules/all"),
+								}
+							}
 							projects={sorted}
 							shape={shape}
 							waiting={work.needs.length}
@@ -322,6 +345,20 @@ function Threads(props: {
 								title={chat.title}
 							/>
 						))}
+					{scheduled !== undefined && (
+						<SchedulesPage
+							at={scheduled}
+							changing={changing.current}
+							narrow={narrow}
+							onBack={() => pick("")}
+							onNew={newSchedule}
+							onPick={open}
+							pi={pi}
+							projects={sorted}
+							scheduling={scheduling}
+							task={{ trouble: tasks.trouble, starter: tasks.starter }}
+						/>
+					)}
 					{project !== undefined &&
 						(name === undefined ? (
 							gone("This project is gone.")
@@ -337,8 +374,12 @@ function Threads(props: {
 								onPick={open}
 								onProject={(id) => pick(`project/${id}`)}
 								pi={pi}
+								onScheduled={(id) => {
+									if (now.current.picked === picked) open(`schedules/${id}`);
+								}}
 								project={project}
 								projects={sorted}
+								schedules={scheduling}
 								task={{
 									trouble: tasks.trouble,
 									starter: tasks.starter,

@@ -124,6 +124,7 @@ export async function world(
 	} = {},
 ) {
 	const thermo = more.without ? undefined : thermoloop(more.patches ?? []);
+	const own = more.product === undefined ? ROOT : product(more.product);
 	const folder = realpathSync(mkdtempSync(join(tmpdir(), "needs-you-work-")));
 	const cwd = join(folder, "work");
 	mkdirSync(cwd);
@@ -131,11 +132,7 @@ export async function world(
 	process.env.HOME = join(folder, "home");
 	const page: OpenedPage = await openPage(
 		{
-			plugins: [
-				TEST_MODEL_PROVIDER,
-				...(thermo === undefined ? [] : [thermo]),
-				more.product === undefined ? ROOT : product(more.product),
-			],
+			plugins: [TEST_MODEL_PROVIDER, ...(thermo === undefined ? [] : [thermo]), own],
 			as: more.as ?? owner,
 			viewport: more.viewport ?? WIDE,
 			...(more.colorScheme === undefined ? {} : { colorScheme: more.colorScheme }),
@@ -318,6 +315,8 @@ export async function world(
 		browser,
 		pi,
 		cwd,
+		/** The folder this plugin is loaded from: a copy when it has changes of the test (`product`). */
+		own,
 		model,
 		runs,
 		project,

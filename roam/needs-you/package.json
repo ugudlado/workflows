@@ -15,7 +15,7 @@
 		"shots": "sh scripts/test.sh \"test/shots*.ts\""
 	},
 	"engines": {
-		"node": ">=24"
+		"node": ">=26.15.1"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-roam": "^1.12.0"

@@ -49,7 +49,7 @@ One workflow for Thermoloop on Pi Roam (the README has its steps). `convert.mjs`
 - Commits, checks, the size of a `quick` change, rebase and push are the script's, never an agent's word. A review's pass counts for one commit, and that one is pushed.
 - Every call can run twice, because Thermoloop repeats an unfinished one after a restart.
 - A step with `beside` runs at the same time as the one before it, in the same worktree. Only the turns run at once; Git is read before and after them. If HEAD or a tracked file changed meanwhile, neither verdict counts. The two are one step: for tries, for the person, and on the page.
-- `needs-you/` is a Pi Roam plugin and has no part in a run: it reads and answers runs through Thermoloop's contract, a copy of which is in its `vendor/`. It knows the steps of `task.yaml` and the words of `flow.js`'s questions; its tests hold both against these files.
+- `needs-you/` is a Pi Roam plugin and has no part in a run: it reads and answers runs through Thermoloop's contract, a copy of which is in its `vendor/`. Its schedules start runs through the same contract, as the owner who made them. It knows the steps of `task.yaml` and the words of `flow.js`'s questions; its tests hold both against these files.
 - `projects/` is a second Pi Roam plugin, apart from the workflow: a board of GitHub repositories. Its server route answers owners of the Pi only, reads GitHub over REST with fine-grained tokens from a 0600 file of the Pi's user, and keeps what it read for 5 minutes. `board.ts` (rows) and `github.ts` (reading) hold the rules; the page has no GitHub access. Fix CI opens a new chat with the problem written in, sent by the person.
 
 ## Data

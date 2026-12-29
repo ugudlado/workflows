@@ -8,6 +8,9 @@ import { nameOf, pauseOf, pullOf, TASK_STEPS } from "./steps.ts";
 import type { RunRow } from "./vendor/thermoloop/extensions/roam/contract.ts";
 import { askedOf, endOf, kindOf } from "./words.ts";
 
+/** A start of a schedule, as far as the list goes. */
+export type Scheduled = { readonly schedule: string; readonly due: number; readonly thread?: string | undefined };
+
 /** The type of a run's own question. Any other request in a run's session is from one of its agents. */
 export const RUN_QUESTION = "vzlentin.thermoloop.question";
 
@@ -39,6 +42,10 @@ export type Thread = {
 	readonly look: Look;
 	/** A new answer that was not read. */
 	readonly unread?: boolean;
+	/** A schedule started it. */
+	readonly scheduled?: boolean;
+	/** Its schedule has a newer one: it shows only while it works, needs the person, is open or is searched for. */
+	readonly older?: boolean;
 };
 
 export type Group = {
@@ -150,8 +157,11 @@ export function workOf(input: {
 	readonly asks: readonly Ask[];
 	/** The answers given here that the list may not say yet. */
 	readonly sent: SentRuns;
+	/** The starts of the schedules, and the ids of those that are still there. */
+	readonly starts?: readonly Scheduled[];
+	readonly schedules?: readonly { readonly id: string }[];
 }): Work {
-	const { pi, projects, chats, runs, asks, sent } = input;
+	const { pi, projects, chats, runs, asks, sent, starts = [], schedules = [] } = input;
 	const known = new Set(projects.map(({ id }) => id));
 	const asked = askedBy(asks);
 	const first = firstAsks(asks);
@@ -164,13 +174,17 @@ export function workOf(input: {
 		.filter(({ session }) => first.has(session))
 		.map((chat) => chatOf(chat, first.get(chat.session)))
 		.toSorted((a, b) => a.at - b.at);
-	const needs = [...taskNeeds, ...chatNeeds];
-	const rest = [
+	const all = [
+		...taskNeeds,
+		...chatNeeds,
 		...runs
 			.filter((row) => !needy.includes(row))
 			.map((row) => taskOf(row, placeOf(row), false, false, sent[row.key]?.label)),
 		...chats.filter(({ session }) => !first.has(session)).map((chat) => chatOf(chat, undefined)),
-	].toSorted((a, b) => Number(goesOn(b)) - Number(goesOn(a)) || b.at - a.at);
+	];
+	const marked = scheduledOf(all, starts, new Set(schedules.map(({ id }) => id)));
+	const needs = marked.slice(0, taskNeeds.length + chatNeeds.length);
+	const rest = marked.slice(needs.length).toSorted((a, b) => Number(goesOn(b)) - Number(goesOn(a)) || b.at - a.at);
 	const groupOf = (place: string, name: string): Group => ({
 		place,
 		name,
@@ -185,6 +199,25 @@ export function workOf(input: {
 			...(none.threads.length + none.need > 0 ? [none] : []),
 		],
 	};
+}
+
+/**
+ * Marks the threads that a schedule started, and of each schedule that is still there all but the newest as older.
+ * Those of a deleted schedule have no page of their own, so they all stay.
+ */
+function scheduledOf(threads: readonly Thread[], starts: readonly Scheduled[], there: ReadonlySet<string>): Thread[] {
+	const its = new Map(starts.flatMap((start) => (start.thread === undefined ? [] : [[start.thread, start]])));
+	const newest = new Map<string, number>();
+	for (const { key } of threads) {
+		const start = its.get(key);
+		if (start !== undefined) newest.set(start.schedule, Math.max(start.due, newest.get(start.schedule) ?? 0));
+	}
+	return threads.map((thread) => {
+		const start = its.get(thread.key);
+		if (start === undefined) return thread;
+		const older = there.has(start.schedule) && start.due < newest.get(start.schedule)!;
+		return { ...thread, scheduled: true, ...(older ? { older } : {}) };
+	});
 }
 
 /** The threads of a project that show: those that work and four more, and the open one; `all`: every one. */
@@ -252,14 +285,17 @@ export function listOf(work: Work, places: ReadonlySet<string>, shape: Shape): L
 	const needs = work.needs.filter(passes);
 	const none = { working: [], recent: [], more: 0, groups: [] };
 	const base = { needs, elsewhere: work.needs.length - needs.length, unfound: 0, ...none, found: undefined };
-	const rest = work.groups.filter(passes).flatMap((one) => one.threads);
+	// A search finds every one.
+	const every = work.groups.filter(passes).flatMap((one) => one.threads);
+	const shows = (thread: Thread) => !thread.older || goesOn(thread) || thread.key === open;
+	const rest = every.filter(shows);
 	const byState = (threads: readonly Thread[]) => ({
 		working: threads.filter(goesOn).toSorted(newest),
 		others: threads.filter((thread) => !goesOn(thread)).toSorted(newest),
 	});
 	const words = search.toLowerCase().split(/\s+/).filter(Boolean);
 	if (words.length > 0) {
-		const { working, others } = byState(rest);
+		const { working, others } = byState(every);
 		const found = [...needs, ...working, ...others].filter(({ title }) =>
 			words.every((word) => title.toLowerCase().includes(word)),
 		);
@@ -267,7 +303,8 @@ export function listOf(work: Work, places: ReadonlySet<string>, shape: Shape): L
 		return { ...base, needs: [], unfound, found, order: found };
 	}
 	if (group === "project") {
-		const groups = work.groups.filter(passes).map((one) => {
+		const groups = work.groups.filter(passes).map((group) => {
+			const one = { ...group, threads: group.threads.filter(shows) };
 			const within = shownOf(one, all.has(one.place), open);
 			// A folded project still shows the open thread.
 			const shown = folded.has(one.place) ? within.filter(({ key }) => key === open) : within;

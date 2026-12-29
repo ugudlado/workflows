@@ -16,6 +16,14 @@ line, Ctrl (Cmd on a Mac) with Enter starts. In a project it ends in a draft pul
 a folder of its own, taken from Pi's start folder (a Git repository with a commit on main), and nothing is pushed. A run
 that failed has "Start again".
 
+**Schedules.** New thread can also start later: "On a schedule" takes a task or a chat, once, on days of the week at a
+time, or every few hours. Or say it in a chat of a project ("every weekday at 9, check the dependencies of this
+project"): the agent's answer brings a card with exactly what will be kept, and nothing is scheduled before you press
+it. "Schedules" on top of the list shows all of them, by their next time; one can be run now, changed, switched off and
+deleted. A schedule has one open thread at most: while that waits for you or works, its next time is skipped and listed
+as such. After three failures in a row it stops itself. What a scheduled chat does, nobody watches: it has the access of
+its project's chats. How and why: [DESIGN-schedules.md](DESIGN-schedules.md).
+
 A task shows the line of its steps, each with its state and time. Below it is what happens now: the agent's
 conversation, live (Review has two agents at work at the same time: a switch shows Code review or Verify), or the host's commands, or the question it asks. Press a step to see it again; "Back to now" follows
 the run again, and "Back to the result" is its twin on a run that ended. A run that ended shows its report and, where
@@ -35,7 +43,7 @@ affectUI's Decision Inbox; no code of it is used.
 
 ## Install
 
-Needs Pi Roam 1.12. Tasks need Thermoloop on the same Pi and the Pi's owner; chats work without both.
+Needs Pi Roam 1.12 on Node 26.15.1 or newer. Tasks need Thermoloop on the same Pi and the Pi's owner; chats work without both.
 
 ```sh
 pi-roam plugin install /path/to/this/folder
@@ -45,6 +53,18 @@ Then open "Work" from Home.
 
 ## Limits
 
+- Schedules are the owner's alone. No monthly and no cron field, no starts from events, and none while the server is off:
+  of the times missed in the last 24 hours it starts one, older ones are listed as missed.
+- A scheduled chat uses the model that the project's Session defaults name, else the first one on offer, as Pi Roam does
+  for a new session. The form and the card don't show it.
+- Of each schedule the last 100 starts are kept, skipped and missed ones too. The thread of an older one stays, but no
+  longer counts as a scheduled one.
+- A chat's words do not go along from "Now" to "On a schedule", nor back.
+- "Edit" on a chat's card replaces a change of the same schedule that was begun and not saved.
+- With schedules the plugin has a server and a worker part. The worker part runs in every chat: it adds about 350 tokens
+  to the newest message of a person in a chat of a project or of Pi, and stays out of the way when anything of it fails. An
+  earlier message goes without it, so a provider with a prompt cache reads the last turn anew; Harnesses writes the
+  whole prompt anew each turn anyway.
 - It is not a sign-off guard. An agent outside the run that has Thermoloop's `answer` tool can answer too. Keep that
   tool off.
 - Buttons come from the exact words of the `task` workflow (`asks.ts`). If the workflow's words change, the question

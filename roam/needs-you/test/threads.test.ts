@@ -294,3 +294,59 @@ describe("the list as it is shaped", () => {
 		assert.deepEqual([filtered.found, filtered.elsewhere], [[], 1]);
 	});
 });
+
+describe("threads of schedules", () => {
+	const starts = [
+		{ schedule: "a", due: 1, thread: "old" },
+		{ schedule: "a", due: 2, thread: "chat/middle" },
+		{ schedule: "a", due: 3, thread: "new" },
+		{ schedule: "a", due: 4, thread: "deleted-thread" },
+		{ schedule: "gone", due: 1, thread: "first" },
+		{ schedule: "gone", due: 2, thread: "second" },
+	];
+	const work = (more: Partial<Parameters<typeof workOf>[0]> = {}) =>
+		of({
+			runs: [over("old", 10), over("new", 30), over("first", 5), over("second", 6), over("other", 1)],
+			chats: [chat("middle", 20)],
+			starts,
+			schedules: [{ id: "a" }],
+			...more,
+		});
+	const shape: Shape = {
+		group: "none",
+		filter: new Set(),
+		search: "",
+		folded: new Set(),
+		all: new Set(),
+		pages: 0,
+		open: "",
+	};
+	const places = new Set(["w", "z", "pi"]);
+
+	it("marks each, and shows only the newest of a schedule that is there", () => {
+		const listing = listOf(work(), places, shape);
+		assert.deepEqual(keys(listing.recent).toSorted(), ["first", "new", "other", "second"]);
+		const marks = Object.fromEntries(listing.recent.map(({ key, scheduled }) => [key, scheduled ?? false]));
+		assert.deepEqual(marks, { new: true, second: true, first: true, other: false });
+	});
+
+	it("shows an older one that is open, works, needs the person, or is searched for", () => {
+		assert.ok(keys(listOf(work(), places, { ...shape, open: "old" }).recent).includes("old"));
+		const busy = work({ runs: [goes("old", 10), over("new", 30)] });
+		assert.deepEqual(keys(listOf(busy, places, shape).working), ["old"]);
+		const asks = work({ runs: [row("old", 10), over("new", 30)] });
+		assert.deepEqual(keys(listOf(asks, places, shape).needs), ["old"]);
+		// The newest one asks: no older one takes its place in "Recent".
+		const newest = work({ runs: [over("old", 10), row("new", 30)], chats: [] });
+		assert.deepEqual(keys(listOf(newest, places, shape).recent), []);
+		assert.deepEqual(keys(listOf(work(), places, { ...shape, search: "middle" }).found!), ["chat/middle"]);
+	});
+
+	it("does the same grouped by project, and keeps all for the page of the project", () => {
+		const listing = listOf(work(), places, { ...shape, group: "project" });
+		const alpha = listing.groups.find(({ group }) => group.place === "w")!;
+		assert.deepEqual(keys(alpha.shown).toSorted(), ["first", "new", "other", "second"]);
+		assert.equal(alpha.more, 0);
+		assert.equal(work().groups.find((group) => group.place === "w")!.threads.length, 6);
+	});
+});

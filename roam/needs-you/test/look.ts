@@ -11,7 +11,10 @@ export const COLOR = DARK ? "dark" : "light";
 const LOOK = `(() => {
 	const wrong = [];
 	const root = document.querySelector("main");
-	for (const one of [document.documentElement, ...root.querySelectorAll("*")])
+	// A dialog stands outside the page's own part.
+	const roots = [root, ...document.querySelectorAll('[role="dialog"]')];
+	const all = (selector) => roots.flatMap((one) => [...one.querySelectorAll(selector)]);
+	for (const one of [document.documentElement, ...all("*")])
 		if (one.scrollWidth > one.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(one).overflowX)) wrong.push("it scrolls sideways: " + one.className);
 	if (document.documentElement.scrollWidth > innerWidth) wrong.push("the page scrolls sideways");
 	const seen = (one) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && one.getBoundingClientRect().width > 1;
@@ -21,7 +24,7 @@ const LOOK = `(() => {
 	const behind = (one) => { const layers = []; for (let at = one; at; at = at.parentElement) { const c = rgba(getComputedStyle(at).backgroundColor); if (c[3] > 0) layers.push(c); if (c[3] === 1) break; } return layers.reduceRight((under, top) => over(top, under), rgba(getComputedStyle(document.body).getPropertyValue("--semantic-color-background-canvas") || "white")); };
 	const light = ([r, g, b]) => { const [x, y, z] = [r, g, b].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
 	const phone = innerWidth < 768;
-	for (const one of root.querySelectorAll("button, a[href], input, textarea")) {
+	for (const one of all("button, a[href], input, textarea")) {
 		if (!seen(one)) continue;
 		const name = one.getAttribute("aria-label") || one.labels?.[0]?.textContent || one.textContent.trim();
 		if (!name) wrong.push("no name: " + one.outerHTML.slice(0, 160));
@@ -30,7 +33,7 @@ const LOOK = `(() => {
 		const inText = one.matches("a") && getComputedStyle(one).display === "inline";
 		if (phone && !inText && height < 43.5) wrong.push(height.toFixed(0) + "px high: " + name);
 	}
-	const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+	for (const words of roots.map((one) => document.createTreeWalker(one, NodeFilter.SHOW_TEXT)))
 	while (words.nextNode()) {
 		const one = words.currentNode.parentElement;
 		if (words.currentNode.data.trim() === "" || !seen(one) || one.closest("[disabled], [aria-disabled=true], svg, [inert]")) continue;

@@ -1,15 +1,23 @@
-// The page's own piece of the address: the open thread or project. Back and a copied link show the same.
+// The page's own piece of the address: the open thread or page. Back and a copied link show the same.
 
 import type { RouteShape } from "@earendil-works/pi-roam/v1/web";
 
-/** A run's key, `chat/<session>` or `project/<id>`; "": none. */
+/**
+ * A run's key, `chat/<session>`, `project/<id>`, `schedules/all`, `schedules/<id>` or `schedules/<id>/change`;
+ * "": none.
+ */
 export type PageRoute = string;
 
-/** One piece is always a run's key, which never holds a slash: also a run named `chat` or `project`. */
+/**
+ * One piece is always a run's key, which never holds a slash: also a run named `chat`, `project` or `schedules`. So the
+ * list of schedules is `schedules/all`; no schedule's id is `all`.
+ */
 export const pageRoute: RouteShape<PageRoute> = {
-	parse: ([first, ...rest]) =>
-		(first === "chat" || first === "project") && rest[0] !== undefined
-			? { value: `${first}/${rest[0]}`, inner: rest.slice(1) }
-			: { value: first ?? "", inner: rest },
+	parse: ([first, ...rest]) => {
+		if ((first !== "chat" && first !== "project" && first !== "schedules") || rest[0] === undefined)
+			return { value: first ?? "", inner: rest };
+		const pieces = first === "schedules" && rest[0] !== "all" && rest[1] === "change" ? 2 : 1;
+		return { value: [first, ...rest.slice(0, pieces)].join("/"), inner: rest.slice(pieces) };
+	},
 	format: (value) => (value === "" ? [] : value.split("/")),
 };

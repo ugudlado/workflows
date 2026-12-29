@@ -1,34 +1,21 @@
-// New thread: a task or a chat, in a project or without one, and below it all threads there.
+// New thread: a task or a chat, now or on a schedule, in a project or without one, and below it all threads there.
 
-import { Button, IconButton, Menu, SegmentedControl, TextArea } from "@earendil-works/elanor-react";
+import { Button, IconButton, Menu, TextArea } from "@earendil-works/elanor-react";
 import { type SessionId, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ArrowBackIcon, ExpandMoreIcon, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { ArrowBackIcon, ExpandMoreIcon, useAction, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { StartComposer } from "@earendil-works/pi-roam/v1/web/coding";
-import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
-import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
-import type { Draft } from "./drafts.ts";
-import { useLate } from "./late.ts";
-import { GROUPS, keyOf, type Picks, requestOf, resolveAll } from "./models.ts";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { after, type Draft, PrefillSlot } from "./drafts.ts";
+import { keyOf, type Picks, requestOf } from "./models.ts";
 import styles from "./page.module.css";
-import type { useRunsList } from "./thermoloop.ts";
+import { KindControl, NewSchedule, WhenSwitch } from "./schedule-form.tsx";
+import { ModelPicks, type TaskPlace, useTaskSetup } from "./task-setup.tsx";
 import { ThreadRow } from "./thread-list.tsx";
 import type { Thread } from "./threads.ts";
-import { CARD_CHARS, Runs } from "./vendor/thermoloop/extensions/roam/contract.ts";
+import type { Scheduling } from "./use-schedules.ts";
+import { CARD_CHARS } from "./vendor/thermoloop/extensions/roam/contract.ts";
 
-const NONE = [] as const;
-/** How long the form may wait for what it reads before it says so. */
-const SLOW_MS = 6_000;
-
-/** Thermoloop's list of runs, as far as it says what can start in a project. */
-export type Starter = NonNullable<
-	Extract<ReturnType<typeof useRunsList>["list"], { readonly kind: "ready" }>["held"]["can"]["write"]
->;
-
-export type TaskPlace = {
-	/** Why no task can start now, for every project. */
-	readonly trouble: string | undefined;
-	readonly starter: Starter | undefined;
+export type StartPlace = TaskPlace & {
 	/** The key of each start that did not work yet, by project, text and models. */
 	readonly keys: Map<string, string>;
 	/** `stayed`: the person did nothing else in the form since the press. */
@@ -49,14 +36,17 @@ export function ProjectPage(props: {
 	readonly narrow: boolean;
 	/** What is written now; the page keeps it. */
 	readonly draft: RefObject<Draft>;
-	readonly task: TaskPlace;
+	readonly task: StartPlace;
+	/** None held: the page is as without schedules. */
+	readonly schedules: Scheduling;
+	readonly onScheduled: (id: string) => void;
 	readonly onProject: (project: string) => void;
 	readonly onNewProject: () => void;
 	readonly onChat: (session: SessionId) => void;
 	readonly onBack: () => void;
 	readonly onPick: (key: string) => void;
 }) {
-	const { project, pi, projects, threads, narrow, task, onProject, onChat, onBack, onPick } = props;
+	const { project, pi, projects, threads, narrow, task, schedules, onProject, onChat, onBack, onPick } = props;
 	const [draft, setDraft] = useState(props.draft.current);
 	// Over what is written now, not over what was when a slow answer was asked for.
 	const change: Change = (more) => {
@@ -66,6 +56,19 @@ export function ProjectPage(props: {
 		setDraft(next);
 	};
 	const { kind } = draft;
+	const { held } = schedules;
+	const later = draft.later === true;
+	const [prefill, setPrefill] = usePageSlot(PrefillSlot);
+	// What a card hands over is taken once; `change` writes over what is there now.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `change` is new with each render and reads only refs.
+	useEffect(() => {
+		if (prefill === undefined || !("place" in prefill) || prefill.place !== project) return;
+		change((now) => ({ ...prefill.draft, ...(now.text.trim() === "" ? {} : { behind: now.behind ?? now }) }));
+		setPrefill(undefined);
+	}, [prefill, project, setPrefill]);
+	const switcher = (held !== undefined || later) && (
+		<WhenSwitch later={later} onLater={(next) => change({ later: next })} />
+	);
 	const none = project === pi;
 	const name = none ? "No project" : (projects.find((one) => one.id === project)?.name ?? "");
 	// Once made, the chat's box stays, hidden: what was written in it is kept.
@@ -131,30 +134,53 @@ export function ProjectPage(props: {
 							</>
 						)}
 					</div>
-					<SegmentedControl.Root
-						aria-label="Kind of thread"
-						className={styles.kinds}
-						onValueChange={([next]) => next !== undefined && change({ kind: next as Draft["kind"] })}
-						value={[kind]}
-					>
-						<SegmentedControl.Item className={styles.kind} value="task">
-							<b>Task</b>
-							<span>Plan, build, review{none ? ". No pull request" : ", draft PR"}</span>
-						</SegmentedControl.Item>
-						<SegmentedControl.Item className={styles.kind} value="chat">
-							<b>Chat</b>
-							<span>Talk with one agent, no fixed steps</span>
-						</SegmentedControl.Item>
-					</SegmentedControl.Root>
-					{kind === "task" && (
+					<KindControl kind={kind} none={none} onKind={(next) => change({ kind: next })} />
+					{draft.behind !== undefined && (
+						<p className={styles.words}>
+							What you were writing is kept.{" "}
+							<button className={styles.without} onClick={() => change(after)} type="button">
+								Go back to it
+							</button>
+						</p>
+					)}
+					{later && held === undefined && (
+						// Never the form that starts it now in its place.
+						<>
+							{switcher}
+							<p className={styles.words}>{schedules.why ?? "Loading…"}</p>
+						</>
+					)}
+					{later && held !== undefined && (
+						<NewSchedule
+							change={change}
+							draft={draft}
+							held={held}
+							key={project}
+							none={none}
+							onScheduled={props.onScheduled}
+							place={project}
+							switcher={switcher}
+							task={task}
+						/>
+					)}
+					{!later && kind === "task" && (
 						// Anew for each project: a start goes to the one in the heading, or nowhere.
-						<TaskForm change={change} draft={draft} key={project} none={none} project={project} task={task} />
+						<TaskForm
+							change={change}
+							draft={draft}
+							key={project}
+							none={none}
+							project={project}
+							switcher={switcher}
+							task={task}
+						/>
 					)}
 					{chatted && (
-						<div className={styles.chatstart} hidden={kind !== "chat"}>
+						<div className={styles.chatstart} hidden={kind !== "chat" || later}>
 							<StartComposer onStarted={onChat} place={project as WorkspaceId} />
 						</div>
 					)}
+					{kind === "chat" && !later && switcher}
 					<h3>All threads here ({threads.length})</h3>
 					{threads.length === 0 ? (
 						<p className={styles.words}>No threads yet</p>
@@ -174,63 +200,24 @@ export function ProjectPage(props: {
 /** Changes the draft; a function gets the draft as it is now. */
 type Change = (more: Partial<Draft> | ((now: Draft) => Partial<Draft>)) => void;
 
-type Offered = "asking" | "yes" | { readonly why: string };
-
-/** Whether the project offers `task`, or why nobody can say. */
-function useOffered(starter: Starter | undefined, project: string): Offered {
-	const { overlap } = useAction(starter);
-	const [offered, setOffered] = useState<Offered>("asking");
-	useEffect(() => {
-		if (starter === undefined) return;
-		let current = true;
-		void overlap((ctx) => starter.workflows({ project: project as WorkspaceId }, ctx)).then((got) => {
-			if (!current) return;
-			if (got.kind === "failed") setOffered({ why: got.error });
-			else if (got.value.some(({ name }) => name === "task")) setOffered("yes");
-			else setOffered({ why: "This project does not offer the task workflow." });
-		});
-		return () => {
-			current = false;
-		};
-	}, [starter, project, overlap]);
-	return offered;
-}
-
 function TaskForm(props: {
 	readonly project: string;
 	/** Without a project: Pi's own start folder, and nothing is pushed. */
 	readonly none: boolean;
 	readonly draft: Draft;
-	readonly task: TaskPlace;
+	readonly task: StartPlace;
 	readonly change: Change;
+	/** "Now / On a schedule", where the schedules can be held. */
+	readonly switcher: ReactNode;
 }) {
-	const { project, none, draft, task, change } = props;
+	const { project, none, draft, task, change, switcher } = props;
 	const { text, picks } = draft;
-	const runs = useHeld(Runs, { workspace: project as WorkspaceId }, NONE);
-	const offered = useOffered(task.starter, project);
-	const nearest = useNearestDefaults(project as WorkspaceId);
-	const models = useSessionModels(project as WorkspaceId, "new");
+	const setup = useTaskSetup(project, none, task, picks);
+	const { why, runs, folder, all, missing, ready } = setup;
 	const action = useAction(runs.kind === "ready" ? runs.held : undefined);
-	const [changing, setChanging] = useState(false);
 	const [refused, setRefused] = useState<string>();
 	// Also against a second press in the same turn, before the button is drawn anew.
 	const sending = useRef(false);
-	const waiting = offered === "asking" || runs.kind === "loading" || nearest.kind === "loading";
-	const slow = useLate(waiting, SLOW_MS);
-
-	const location = nearest.kind === "ready" ? nearest.defaults?.location : undefined;
-	const folder = location?.kind === "folder" ? location.location.folder : undefined;
-	// Pi's own start folder is what a task without a project needs: said as a setting of Pi.
-	const unfit =
-		"In Pi's settings, set the start folder to a Git repository with a commit on main, to start a task without a project.";
-	const noFolder = none
-		? `Pi has no start folder. ${unfit}`
-		: "Sessions of this project start in no folder, so it cannot take a task.";
-	const notOffered = typeof offered === "object" ? offered.why : undefined;
-	const why =
-		task.trouble ??
-		(nearest.kind === "ready" && folder === undefined ? noFolder : undefined) ??
-		(none && notOffered !== undefined ? `Pi's start folder cannot take a task. ${unfit}` : notOffered);
 	if (why !== undefined)
 		return (
 			<div className={styles.notice} role="alert">
@@ -238,27 +225,14 @@ function TaskForm(props: {
 			</div>
 		);
 
-	const rows = models.kind === "ready" ? models.rows : undefined;
-	const all = rows === undefined ? undefined : resolveAll(rows, picks);
-	const missing = all === undefined ? [] : GROUPS.flatMap(({ group }) => all[group].why ?? []);
-	const open = changing || Object.keys(picks).length > 0 || missing.length > 0;
-	const lost = [runs, nearest].find(({ kind }) => kind === "failed" || kind === "unavailable");
-	const unread =
-		lost?.kind === "failed"
-			? lost.error
-			: lost?.kind === "unavailable"
-				? lost.why
-				: slow
-					? "Pi does not answer. You can start once this can be read."
-					: undefined;
-	const ready = runs.kind === "ready" && offered === "yes" && folder !== undefined && all !== undefined;
 	const set = (next: Picks) => {
 		setRefused(undefined);
 		change({ picks: next });
 	};
 
 	const start = async () => {
-		if (!ready || sending.current || text.trim() === "") return;
+		if (!ready || all === undefined || folder === undefined || runs.kind !== "ready") return;
+		if (sending.current || text.trim() === "") return;
 		if (text.length > CARD_CHARS.text)
 			return setRefused(`The text is too long: at most ${CARD_CHARS.text.toLocaleString("en")} characters.`);
 		// Against the list as it is at this press.
@@ -303,7 +277,6 @@ function TaskForm(props: {
 		// A key that is held down starts nothing.
 		if (!event.repeat) void start();
 	};
-	const same = all !== undefined && all.build.name !== undefined && all.build.name === all.review.name;
 	const notStarted = refused ?? action.error;
 
 	return (
@@ -326,72 +299,8 @@ function TaskForm(props: {
 				rows={5}
 				value={text}
 			/>
-			<div className={styles.standard}>
-				<p>Standard: Opus plans, Fable reviews, Sonnet builds</p>
-				{!open && (
-					<Button density="compact" hierarchy="secondary" onClick={() => setChanging(true)} type="button">
-						Change
-					</Button>
-				)}
-			</div>
-			{open && (
-				<div className={styles.picks}>
-					{GROUPS.map(({ group, label }) => (
-						<fieldset className={styles.pick} data-pick={group} key={group}>
-							<legend>{label}</legend>
-							<ModelPicker
-								models={rows}
-								onChange={(next) => {
-									const shown = all?.[group].choice;
-									// A level counts only once the person picked one.
-									const thinking =
-										shown && next.thinking !== shown.thinking ? next.thinking : picks[group]?.thinking;
-									set({
-										...picks,
-										[group]: {
-											provider: next.provider,
-											model: next.model,
-											...(thinking === undefined ? {} : { thinking }),
-										},
-									});
-								}}
-								value={all?.[group].choice ?? null}
-								variant="field"
-							/>
-						</fieldset>
-					))}
-					<Button
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => {
-							setChanging(false);
-							set({});
-						}}
-						type="button"
-					>
-						Back to standard
-					</Button>
-				</div>
-			)}
-			{models.kind === "loading" && <output className={styles.words}>Loading the models…</output>}
-			{(models.kind === "failed" || models.kind === "unavailable") && (
-				<div className={styles.notice} role="alert">
-					<span>The models cannot be read: {models.kind === "failed" ? models.error : models.why}</span>
-				</div>
-			)}
-			{unread !== undefined && (
-				<div className={styles.notice} role="alert">
-					<span>Cannot tell whether a task can start here: {unread}</span>
-				</div>
-			)}
-			{missing.map((one) => (
-				<div className={styles.notice} key={one} role="alert">
-					<span>{one}</span>
-				</div>
-			))}
-			{same && (
-				<p className={styles.words}>Build and Review use the same model: the review is then less independent.</p>
-			)}
+			{switcher}
+			<ModelPicks onPicks={set} picks={picks} setup={setup} />
 			{notStarted !== undefined && !missing.includes(notStarted) && (
 				<div className={styles.notice} data-refused="" role="alert">
 					<span>Not started. {notStarted}</span>

@@ -1221,3 +1221,257 @@
 [data-narrow] .listhead :is(button, input) {
 	min-block-size: 2.75rem;
 }
+
+/* Schedules. */
+.muted,
+.good,
+.warn,
+.bad {
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.good {
+	color: var(--semantic-color-text-positive);
+}
+
+.warn {
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.bad {
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.kindline.warn,
+.said.warn {
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.kindline.bad,
+.said.bad {
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.kindline.good,
+.said.good {
+	color: var(--muted);
+}
+
+.said {
+	display: block;
+}
+
+.schedules {
+	align-items: center;
+	font: var(--semantic-typography-ui-label);
+}
+
+.schedules svg {
+	flex: none;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+}
+
+.srow {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	border-block-end: 1px solid var(--line);
+}
+
+.switch {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	min-block-size: 2.75rem;
+	min-inline-size: 2.75rem;
+}
+
+.shead {
+	flex-wrap: wrap;
+}
+
+.stitle {
+	min-inline-size: 9rem;
+}
+
+.deeds {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The first row stands right under its heading; its own padding is the space. */
+.startshead {
+	margin-block-end: calc(-1 * var(--semantic-dimension-space-gap-medium));
+}
+
+.starts li {
+	border-block-end: 1px solid var(--line);
+}
+
+/* The words of a start line up with those above; the row under a pointer reaches past them. */
+.starts li > * {
+	box-sizing: content-box;
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-large));
+}
+
+/* The words above the presses where one line cannot hold them. */
+.sendboth {
+	flex-wrap: wrap;
+}
+
+.send.sendboth p {
+	flex: 1 1 16rem;
+}
+
+.confirm {
+	margin-inline-start: auto;
+}
+
+.plainrow {
+	padding: var(--semantic-dimension-space-padding-large);
+}
+
+.facts {
+	display: grid;
+	grid-template-columns: 5rem minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+}
+
+.facts dt {
+	color: var(--muted);
+}
+
+.facts dd {
+	margin: 0;
+}
+
+.text,
+.quoted {
+	white-space: pre-wrap;
+}
+
+.when {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-large);
+	border: 1px solid var(--line);
+	border-radius: var(--semantic-dimension-radius-large);
+}
+
+.whenline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A list takes the width of its words, not of the line. */
+.whenline .pickone {
+	inline-size: auto;
+}
+
+.moment {
+	box-sizing: border-box;
+	min-block-size: 2.25rem;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.days {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.days .day {
+	flex: 0 0 auto;
+	min-inline-size: 3rem;
+	padding-inline: 0;
+}
+
+[data-narrow] .days .day {
+	flex: 1;
+	min-inline-size: 2.75rem;
+}
+
+.next {
+	color: var(--muted);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.whenswitch {
+	align-self: flex-start;
+}
+
+[data-narrow] .moment,
+[data-narrow] .pickone,
+[data-narrow] .whenswitch button {
+	min-block-size: 2.75rem;
+}
+
+/* The dialog and the card stand outside `.page`: a phone's sizes are said here. */
+.proposal {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	overflow-wrap: anywhere;
+	--muted: var(--semantic-color-text-secondary);
+	--line: var(--semantic-color-border-edge);
+}
+
+.proposal p {
+	margin: 0;
+}
+
+.quoted {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-inline-start: 2px solid var(--line);
+}
+
+.differences {
+	inline-size: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+	text-align: start;
+}
+
+.differences :is(th, td) {
+	padding: var(--semantic-dimension-space-padding-x-small);
+	border-block-end: 1px solid var(--line);
+	text-align: start;
+	vertical-align: top;
+	white-space: pre-wrap;
+}
+
+.differences th:first-child {
+	inline-size: 4rem;
+	color: var(--muted);
+}
+
+.presses {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+@media (max-width: 48rem) {
+	.dialog button,
+	.proposal button {
+		min-block-size: 2.75rem;
+	}
+}
