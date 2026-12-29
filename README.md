@@ -145,8 +145,9 @@ One workflow, `task`, for any work in a repository, run by [Thermoloop](https://
 `plan` picks the kind: `answer` (ends there), `report` (step 2, then ends), `quick` (at most 3 files and 40 lines, which the script counts: steps 5 to 8, no approval) or `change` (steps 3 to 8; bugs too). Nothing here merges. Work outside a repository, and posting a review on somebody's pull request, are not in it.
 
 - `task.yaml`: the steps with their charters. `flow.js`: what runs them. `convert.mjs`: puts both and the role skills of `ugudlado/agent-skills`, at the commit it names, into one file.
-- Install: `cd roam && npm ci && node convert.mjs`, then copy `dist/task.js` to `.workflows/scripts/` of the repository. That repository's clone needs a Git identity (`user.name`, `user.email`), and the machine a `gh` login that can push there. The steps run on Harnesses' `claude-code` models `opus`, `sonnet` and `fable`.
-- Test: `git clone https://github.com/Vzlentin/thermoloop.git`, then `THERMOLOOP_SRC=<that folder> sh run-tests.sh`: the made file in a real Git repository, with stand-in agents and a stand-in `gh`, each command and turn run twice as after a crash. Last passed with Thermoloop `77087cc`.
+- Build: clone `ugudlado/agent-skills` to `~/code/agent-skills` (or name its folder in `AGENT_SKILLS`), then `cd roam && npm ci && node convert.mjs`.
+- Install: copy `dist/task.js` to `.workflows/scripts/` of the repository. That repository's clone needs a Git identity (`user.name`, `user.email`), and the machine a `gh` login that can push there. The steps run on Harnesses' `claude-code` models `opus`, `sonnet` and `fable`.
+- Test: `git clone https://github.com/Vzlentin/thermoloop.git`, then in `roam/`, after `npm ci`, `THERMOLOOP_SRC=<that folder> sh run-tests.sh` (it builds first; 27 tests): the made file in a real Git repository, with stand-in agents and a stand-in `gh`, each command and turn run twice as after a crash. Last passed with Thermoloop `77087cc`.
 
 ## Tool bindings
 

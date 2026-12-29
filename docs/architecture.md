@@ -17,6 +17,8 @@ config/
   personas/               persona prompts (synced to Buzz Desktop with bin/sync-persona-prompts)
   models.yaml  pricing.yaml  bindings.yaml  *.example.yaml  DRIVER.md
   tests/                  pytest and shell tests, run against an engine checkout
+t3/                       workflows for JusCode (below)
+roam/                     one workflow for Pi Roam (below)
 skills/<alias>            compat symlinks to config/steps/<id> for IDE tooling
 canary/run.sh             nightly exec-step exercise
 .github/workflows/        ci.yml, canary.yml, publish-plugins.yml
