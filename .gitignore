@@ -4,6 +4,11 @@ __pycache__/
 .tmp/
 .DS_Store
 
+# roam/: made by convert.mjs and run-tests.sh
+roam/dist/
+roam/node_modules/
+roam/*.log
+
 # GEPA / prompt-optimizer run artifacts (live under steps/*/runs/)
 **/runs/
 .agents/skills/

@@ -17,6 +17,8 @@ config/
   personas/               persona prompts (synced to Buzz Desktop with bin/sync-persona-prompts)
   models.yaml  pricing.yaml  bindings.yaml  *.example.yaml  DRIVER.md
   tests/                  pytest and shell tests, run against an engine checkout
+t3/                       workflows for JusCode (below)
+roam/                     one workflow for Pi Roam (below)
 skills/<alias>            compat symlinks to config/steps/<id> for IDE tooling
 canary/run.sh             nightly exec-step exercise
 .github/workflows/        ci.yml, canary.yml, publish-plugins.yml
@@ -38,6 +40,14 @@ A second set of workflows, for the JusCode server instead of the orchestrator en
 - `t3/lib/dev.ts`: shared steps. `t3/lib/types.ts`: the types of work and the text for picking one, plain data that other tools can use. `t3/lib/skills/`: the role skills the workflows name, copied from `ugudlado/agent-skills` at one commit; a repo's own version wins.
 - `t3/test/`: not installed. `workflows.test.ts` drives every file in JusCode's engine, `picks.ts` measures the picking with the real model.
 - What asks first: `general` before it does anything, `review` before it posts, `feature` and `bugfix` before they write code. An agent's own result never decides whether `general` or `review` asks. `quick-fix` doesn't ask, and `bugfix` with the owner's `"hotfix": true` doesn't once the bug is reproduced; both end in a pull request, which a person merges. `ask` changes nothing, and `research` writes only its own report (and `.tmp/` into `.git/info/exclude` when the repo doesn't ignore it).
+
+## Pi Roam workflow (`roam/`)
+
+One workflow for Thermoloop on Pi Roam (the README has its steps). `convert.mjs` writes one self-contained script from `task.yaml` (steps as data, charters inside), the role skills at a pinned commit of `ugudlado/agent-skills`, and `flow.js` (the runtime).
+
+- Agents give their texts and values in the reply, and the script keeps them: Claude's file tools reach only the worktree there, and nobody can change a plan after its approval.
+- Commits, checks, the size of a `quick` change, rebase and push are the script's, never an agent's word. A review's pass counts for one commit, and that one is pushed.
+- Every call can run twice, because Thermoloop repeats an unfinished one after a restart.
 
 ## Data
 

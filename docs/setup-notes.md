@@ -2,6 +2,16 @@
 
 Decisions about workflows' tooling and checks, the upkeep log, and gaps that are known but not yet fixed. Newest first.
 
+## 2026-12-29: `roam/`, one workflow for Pi Roam
+
+- One workflow, `task`, instead of a port of the recipes (owner, 2026-12-29: consolidate, cheaper and faster without losing quality, Fable for reviews). It has its own YAML, because the recipes' contracts and artifact folders belong to the orchestrator engine. If the trial holds, decide whether the common set in `config/` follows it; until then the recipes and `t3/` stay as they are.
+- Agents: a feature 10 → 4, a bug 7 → 4, a small change 6 → 3. Exploring and designing are one step, and the goal check is part of the code review. The approval before a draft pull request is gone; the merge stays a person's.
+- "Make a mistake once" (agent-skills #11) is in: a `pattern` finding needs its copies fixed and a guard in the repository's checks, and the pull request says what to keep.
+- Run live on a test repository: a question (19 s), a quick change to a draft pull request (1 min 27 s), and a feature (51 s to the approval, 1 min 26 s from there to the draft). Not seen live: a bug, a repair round, a `pattern` with its guard, a restart in the middle.
+- Cheaper is not shown: fewer agents, but on Opus and Fable, and Pi Roam records no real token use.
+- Known gaps: without `timeout` on the machine, a check that hangs in a grandchild process is not stopped. If GitHub took a push but refused the pull request, and the change is then built anew, the second push is refused until that branch is deleted (the workflow never forces). A text that holds a line `</file>` is cut there. Runs side by side start from the default branch and don't know of each other, so their pull requests can conflict. A `quick` change is measured once, before its first review.
+- Tests run by hand, as for `t3/`: they need Thermoloop and `agent-skills`.
+
 ## 2026-12-24: `task`, one entry point for any work
 
 - `task` picks a type and starts it. New types: `ask`, `research`, `review`, `general`. `weekly-learnings` is version 3. `quick-fix`, `feature` and `bugfix` stay at version 3: their steps and results are the same, only the skills they are given changed.

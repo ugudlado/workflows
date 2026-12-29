@@ -4,7 +4,7 @@ workflows is a content pack for the [orchestrator](https://github.com/ugudlado/o
 
 ## Commands
 
-There is no package manifest. The engine owns the tooling, so tests run from an orchestrator checkout (`~/code/orchestrator`, `uv sync --extra dev` once).
+There is no package manifest outside `roam/`. The engine owns the tooling, so tests run from an orchestrator checkout (`~/code/orchestrator`, `uv sync --extra dev` once).
 
 | What | Command |
 | --- | --- |
@@ -17,6 +17,7 @@ There is no package manifest. The engine owns the tooling, so tests run from an 
 | JusCode workflows | `t3/*.ts` (see README "JusCode workflows"); `bin/install-t3-workflows <ref>` copies them at one ref into `~/.t3/workflows/` (`--check` compares), `bin/link-t3-workflows` links them for live editing, and the server log (`~/.t3/userdata/logs/server.trace.ndjson`, "Workflows registered") shows what loaded |
 | JusCode workflow tests | `JUSCODE_SRC=<juscode checkout, installed> node --test t3/test/workflows.test.ts` after any change in `t3/`; `node t3/test/picks.ts` too after a change in `t3/lib/types.ts` (asks the real model through the `claude` login). Not in CI: put the results in the PR |
 | JusCode workflow skills | `bin/sync-t3-skills <commit>` rewrites `t3/lib/skills/` from `ugudlado/agent-skills`; never edit those copies |
+| Pi Roam workflow | `roam/task.yaml` (see README "Pi Roam workflow"). In `roam/`: `npm ci`, `node convert.mjs` writes `dist/task.js`, `THERMOLOOP_SRC=<thermoloop checkout> sh run-tests.sh` after any change (needs `~/code/agent-skills` or `AGENT_SKILLS`). Not in CI: put the results in the PR |
 | Build / Dev | none (releases build plugins with `orchestrator pack`, see README) |
 
 ## Read before you change
@@ -30,7 +31,7 @@ There is no package manifest. The engine owns the tooling, so tests run from an 
 
 - CI (`.github/workflows/ci.yml`) clones the engine (`ORCHESTRATOR_REF`) and runs the pytest suite in `config/tests`; the shell tests are non-blocking. A nightly canary and a tag-triggered plugin publish also exist. Run the pytest suite locally before you push or merge.
 - Agent steps keep `prompt: SKILL.md` colocated with their charter, metrics and scenarios. Script steps use `run: script.sh` (or shared `config/lib/…`) with no fake prompt. Workflow YAML lists step ids only; contracts live in `config/steps/<id>/contract.yaml`. Don't use `extends`, and don't copy portable role rules into a step: the adapter tells the agent to read the installed role skill and binds its result to workflow files.
-- `config/` is the source of truth for workflows (README, "The common set"): add or change one here, never only in a host (`t3/`, Kittu, the Pi plugin).
+- `config/` is the source of truth for workflows (README, "The common set"): add or change one here, never only in a host (`t3/`, Kittu, the Pi plugin). `roam/task.yaml` is the one exception: a trial of one workflow in place of the set (docs/setup-notes.md, 2026-12-29).
 - Step model choice lives in `config/models.yaml` (`step_models`), never in a contract's `model:` (the engine rejects it).
 - `skills/<alias>` are tracked compat symlinks to `config/steps/<id>`; keep them in step when a step is renamed. Role aliases: designer=design, code-reviewer=code-review, design-reviewer=design-review, developer=implement, ux-designer=ux-design, ux-reviewer=ux-critique; explore and diagnose share explorer; learn keeps its name.
 - GEPA run output (`**/runs/`) is git-ignored; don't commit it or rely on it in contracts.

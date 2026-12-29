@@ -19,6 +19,8 @@ config/
     …
   lib/
   models.yaml
+t3/                    # workflows for JusCode
+roam/                  # one workflow for Pi Roam (trial)
 skills/                # compat symlinks → config/steps/* (optional for IDEs)
 ```
 
@@ -54,6 +56,7 @@ Who runs them:
 - **The orchestrator's own driver and Studio** run them too.
 - **JusCode** still runs its own TypeScript copies in `t3/`, and **Kittu** its own path in `apps/core/src/coordinator/workflow.ts`. They
   share the kinds of work, not yet the steps, so a change here does not reach them. Don't add a workflow there: add it here.
+- **Pi Roam** runs its own single workflow, `roam/task.yaml`: a trial, see "Pi Roam workflow".
 
 ## JusCode workflows (`t3/`)
 
@@ -123,6 +126,28 @@ node t3/test/picks.ts
 ```
 
 `JUSCODE_SRC` is a checkout of `ugudlado/juscode` with its packages installed (`pnpm install --frozen-lockfile`). `picks.ts` asks the model to pick for each request in `t3/test/picks.json` and prints the misses. When a pick was wrong in real use, add the request there (without names or private details) before changing the text.
+
+## Pi Roam workflow (`roam/`)
+
+One workflow, `task`, for any work in a repository, run by [Thermoloop](https://github.com/Vzlentin/thermoloop) on Pi Roam. It is a trial of one workflow in place of the set above: fewer agents and at most one approval, with both reviews kept.
+
+| # | Step | Who | Does |
+| --- | --- | --- | --- |
+| 1 | `plan` | Opus | reads the code, says what kind of work it is, and writes the one text of that kind |
+| 2 | `check-answer` | Fable | only for a report: checks its claims against their sources |
+| 3 | `plan-review` | Fable | only for a change: reviews the plan |
+| 4 | `approve-plan` | you | yes, stop, or what to change |
+| 5 | `build` | Sonnet | builds the whole plan with its tests |
+| 6 | `check` | the script | commits, and runs the repository's own checks |
+| 7 | `review` | Fable | code review, then each acceptance criterion with a command run now |
+| 8 | `ship` | the script | rebases, checks again if that changed something, pushes the reviewed commit, opens a draft pull request |
+
+`plan` picks the kind: `answer` (ends there), `report` (step 2, then ends), `quick` (at most 3 files and 40 lines, which the script counts: steps 5 to 8, no approval) or `change` (steps 3 to 8; bugs too). Nothing here merges. Work outside a repository, and posting a review on somebody's pull request, are not in it.
+
+- `task.yaml`: the steps with their charters. `flow.js`: what runs them. `convert.mjs`: puts both and the role skills of `ugudlado/agent-skills`, at the commit it names, into one file.
+- Build: clone `ugudlado/agent-skills` to `~/code/agent-skills` (or name its folder in `AGENT_SKILLS`), then `cd roam && npm ci && node convert.mjs`.
+- Install: copy `dist/task.js` to `.workflows/scripts/` of the repository. That repository's clone needs a Git identity (`user.name`, `user.email`), and the machine a `gh` login that can push there. The steps run on Harnesses' `claude-code` models `opus`, `sonnet` and `fable`.
+- Test: `git clone https://github.com/Vzlentin/thermoloop.git`, then in `roam/`, after `npm ci`, `THERMOLOOP_SRC=<that folder> sh run-tests.sh` (it builds first; 27 tests): the made file in a real Git repository, with stand-in agents and a stand-in `gh`, each command and turn run twice as after a crash. Last passed with Thermoloop `77087cc`.
 
 ## Tool bindings
 
