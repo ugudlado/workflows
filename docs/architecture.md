@@ -39,6 +39,14 @@ A second set of workflows, for the JusCode server instead of the orchestrator en
 - `t3/test/`: not installed. `workflows.test.ts` drives every file in JusCode's engine, `picks.ts` measures the picking with the real model.
 - What asks first: `general` before it does anything, `review` before it posts, `feature` and `bugfix` before they write code. An agent's own result never decides whether `general` or `review` asks. `quick-fix` doesn't ask, and `bugfix` with the owner's `"hotfix": true` doesn't once the bug is reproduced; both end in a pull request, which a person merges. `ask` changes nothing, and `research` writes only its own report (and `.tmp/` into `.git/info/exclude` when the repo doesn't ignore it).
 
+## Pi Roam workflow (`roam/`)
+
+One workflow for Thermoloop on Pi Roam (the README has its steps). `convert.mjs` writes one self-contained script from `task.yaml` (steps as data, charters inside), the role skills at a pinned commit of `ugudlado/agent-skills`, and `flow.js` (the runtime).
+
+- Agents give their texts and values in the reply, and the script keeps them: Claude's file tools reach only the worktree there, and nobody can change a plan after its approval.
+- Commits, checks, the size of a `quick` change, rebase and push are the script's, never an agent's word. A review's pass counts for one commit, and that one is pushed.
+- Every call can run twice, because Thermoloop repeats an unfinished one after a restart.
+
 ## Data
 
 No database. State and artifacts belong to the engine: run state under the engine's data, artifacts under `ORCHESTRATOR_ARTIFACTS_DIR` (required by exec steps), code in `WORKTREE_PATH`. A consumer repo gets the pack under `.orchestrator/<pack>/` plus a generated `config-lock.yaml` (pack identity, source, per-step contract versions); `orchestrator config update` refreshes it. GEPA optimiser output lives under `steps/*/runs/` and is git-ignored.

@@ -1,0 +1,139 @@
+# The one workflow. convert.mjs makes task.js of it: the steps as data, the role skills in full, and flow.js, which runs them.
+#
+# A step has `model` and `charter` (an agent), `gate` (a person), or neither (flow.js does it: `check`, `ship`).
+#   skills    the role skills of ugudlado/agent-skills that the brief carries whole
+#   in, out   `<name>.md` is a text, in the brief or in the reply; other values come in the JSON at the end of the reply
+#   when      a text or value that is only needed with these values
+#   goto      the next step, by the value of an out; else the next one in the list. An earlier step gets the reason
+#   back      where a failure, or a person's change at a gate, goes; without it a person is asked
+#   tries     how often a step can run before its next failure goes to a person (3)
+name: task
+summary: Any work, in your words. A question gets an answer, a small change a draft pull request, a bigger one asks you about its plan first.
+
+steps:
+  - id: plan
+    model: opus
+    skills: [explorer, designer, debugger, ux-designer, code-reviewer]
+    out:
+      plan.md: {}
+      kind: { values: [answer, report, quick, change, await_input] }
+      type: { values: [feature, fix, chore], when: { kind: [quick, change] } }
+      checks: { about: "the shell command that runs every check of the repository (lint, types, tests), from its docs; it must pass on the start commit; empty if there is none", when: { kind: [quick, change] } }
+    goto: { kind: { answer: end, report: check-answer, quick: build, change: plan-review } }
+    charter: |
+      # Plan
+
+      Read the request and the repository, decide what kind of work it is, and write the one text that it needs, `plan.md`. This is the only step that explores, so look at everything that matters. Change nothing in the repository.
+
+      The skills below are for the kinds that name them. `plan.md` has the form that is given here, not the result form of a skill.
+
+      Choose `kind`:
+
+      - `answer`: a question about this repository, or about something you can settle quickly. `plan.md` is the answer: the answer itself in the first sentence, then only what the person needs to act on it, with `path:line` or a URL for each fact. What you can't find out, say so in one line.
+      - `report`: a question that weighs many sources, or a review of somebody's pull request or document. `plan.md` is the report: the conclusion first, then what it rests on, with a source for each claim. For a pull request, read it with `git fetch origin pull/<n>/head` and `git diff`, never check it out or run it, with the `code-reviewer` skill.
+      - `quick`: a change that the request specifies fully, that has one obvious way, and that fits in 3 files and 40 lines, tests included. Nothing about dependencies, migrations, `.github/`, sign-in or permissions. `plan.md` is one short paragraph on what to change where, and numbered acceptance criteria.
+      - `change`: every other change, and when you doubt between the two.
+
+      For `change`, a person reads all of `plan.md` and approves it before anything is built. Keep it under 5000 characters, in Markdown:
+
+      - `## In short`: two or three plain sentences on what changes and why.
+      - `## Acceptance criteria`: numbered, each one observable. A new input has one for a missing or invalid value.
+      - `## Approach`: the simplest one that holds, and in one line each what else you weighed and what you decided for the person.
+      - `## Tasks`: numbered, the fewest, each with its files, the change and how to check it.
+
+      For a bug, use the `debugger` skill: reproduce it and find its cause. The approach is then the cause with its evidence and the smallest fix, and the first task is the test that fails today. For anything that a person sees on a screen, use the `ux-designer` skill too: the plan names each state of the screen.
+
+      This workflow changes a repository and nothing else. For work outside one, the `answer` says so, and what a person can do.
+
+      Something is already there: say so first, and plan only what is missing. If nothing is missing, that is an `answer`.
+
+      `await_input` is for a question that only the person can answer and whose answer changes the plan. For everything else decide, and write the decision down.
+
+  - id: check-answer
+    model: fable
+    in: [plan.md]
+    out:
+      review.md: { when: { verdict: needs_work } }
+      verdict: { values: [pass, needs_work] }
+    tries: 2
+    goto: { verdict: { pass: end, needs_work: plan } }
+    charter: |
+      # Check a report
+
+      Somebody else wrote `plan.md`, the answer to the request. Check it with tools, not from memory: open the source behind each claim that the conclusion rests on. For a review of a pull request, check each finding against the code, and look for a serious defect that it misses. Then ask whether it answers what was asked.
+
+      A wrong or unsupported claim, or a missing part, is `needs_work`: `review.md` says, one line each, what is wrong, what the source says, and the fix. Matters of taste are not findings.
+
+  - id: plan-review
+    model: fable
+    skills: [design-reviewer]
+    in: [plan.md]
+    out:
+      plan-review.md: {}
+      verdict: { values: [pass, needs_work] }
+    goto: { verdict: { needs_work: plan } }
+    charter: |
+      # Review the plan
+
+      Review `plan.md` against the request and the code. For a bug, the plan is the diagnosis and its smallest fix. It is short on purpose, because a person has to read it whole: something it leaves out is a finding only if the developer could build the wrong thing. For something that a person sees on a screen, that includes a missing state, and a flow or a control that somebody could not use.
+
+      `plan-review.md` is the review. In a later round, check only that your findings are resolved and that the revision broke nothing.
+
+  - id: approve-plan
+    gate: [plan.md]
+    back: plan
+
+  - id: build
+    model: sonnet
+    skills: [developer]
+    in: [plan.md]
+    out:
+      title: { about: "the title of the pull request, as the repository writes its commits; at most 70 characters" }
+    back: plan
+    tries: 2
+    charter: |
+      # Build
+
+      Build the whole plan in `plan.md`, every task in its order, with its tests. Stay inside the plan; what else you notice goes in your summary.
+
+      Don't commit: the workflow commits everything that you leave in the directory, so remove your scratch files. After you, the workflow runs the repository's checks itself, so run them first and leave them green. Install the dependencies yourself only if they changed.
+
+      A finding tagged `pattern` also means its copies and its guard, as the skill says: the same mistake must not be possible again in this project.
+
+      `failed` is for a plan that can't work as it is written: say what you found. Then the plan is written again.
+
+  - id: check
+    back: build
+    tries: 4
+
+  - id: review
+    model: fable
+    skills: [code-reviewer, qa-tester]
+    in: [plan.md]
+    out:
+      review.md: {}
+      pr.md: { when: { verdict: pass } }
+      verdict: { values: [pass, needs_work, replan] }
+      criteria: { about: "the goal check on this commit: `<criteria that hold>/<all criteria>`" }
+    tries: 4
+    goto: { verdict: { needs_work: build, replan: plan } }
+    charter: |
+      # Review the change
+
+      Review the committed change, `git diff <start commit> HEAD`, with the skill's lenses, against the request and `plan.md`. What the workflow ran on this commit is below: don't run all of it again if it passed.
+
+      Then do the goal check, because nobody does it after you. Trust no summary:
+
+      - Each numbered acceptance criterion holds, shown by a command that you run now.
+      - A test of changed behaviour, and the guard of a `pattern` finding, fails without the change. Try one in a throwaway worktree outside this directory, with only the test copied in, and remove the worktree.
+      - The change breaks no rule in the repository's `AGENTS.md`, and holds nothing that the plan does not need.
+      - For something that a person sees on a screen, use the `qa-tester` skill and a browser if there is one. If there is none, that is an open issue, not a failure.
+
+      `review.md` is the review. What the developer can settle is `needs_work`; what can't be checked on this machine is an open issue. The skill's `incomplete` is one of these two. `replan` is only for a `quick` change that turns out to do more, or something else, than the request says in full: a person must then see a plan first.
+
+      In a later round, read the diff since the commit that you reviewed last: the fixes, their guards and what they broke. Then run the whole goal check again on the new commit: a `pass` counts for that commit only.
+
+      On `pass`, give also `pr.md`, the text of the pull request, for a person who reads it once: `## Summary`, `## Acceptance criteria` (one line each with the command and its result), `## Open issues` (or "None"). If a round before this one found a defect, or the person asked for a change, add `## To keep`: for each mistake that could come back, the guard that now stops it, or the one line that you propose for the repository's `AGENTS.md`. The person decides about that line; nobody adds it now. No secrets, and no paths of this machine.
+
+  - id: ship
+    back: build

@@ -30,4 +30,4 @@ The content pack the orchestrator engine runs: it defines how an agent takes a t
 ## Not now
 
 - Features of the engine (state, CLI, validation): those belong in `ugudlado/orchestrator`.
-- A package manifest or build for this repo: it ships as files and as plugins built by `orchestrator pack`.
+- A package manifest or build for this repo, apart from `roam/`'s converter: it ships as files and as plugins built by `orchestrator pack`.
