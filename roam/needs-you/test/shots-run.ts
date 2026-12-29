@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { it } from "node:test";
 import { COLOR, SIZES, snap, wrong } from "./look.ts";
-import { gate, type Patch, type World, world } from "./page.ts";
+import { gate, memoryGate, type Patch, type World, world } from "./page.ts";
 import { PLAN, REVIEW } from "./plan.ts";
 import { approvalQuestion } from "./texts.ts";
 
@@ -131,6 +131,12 @@ it(`draws a followed run (${COLOR})`, { timeout: 300_000 }, async () => {
 			gate("stop"),
 		]);
 		await start("away", "Add dark mode to the sign-in page", ['phase("build");', gate("away")]);
+		await start("low", "Limit how often one address may call", [
+			'phase("plan");',
+			sh("true"),
+			'phase("build");',
+			memoryGate("build", "low"),
+		]);
 		await start("setup", "Show the version on the settings page", ['phase("prepare");', gate("setup")]);
 		await start("noconv", "Count the words of a note", ['phase("build");', agent("Build it."), gate("noconv")]);
 		await start("nope", "Sort the list by name", ['phase("build");', agent("Build it."), gate("nope")]);
@@ -198,6 +204,11 @@ it(`draws a followed run (${COLOR})`, { timeout: 300_000 }, async () => {
 			await seen("Waits for mac-mini.");
 			await rest(it_);
 			await snap(it_, "waits-for", size);
+			await open("low");
+			await state("build", "paused");
+			await seen("Waits for free memory.", "[data-view]");
+			await rest(it_);
+			await snap(it_, "waits-for-memory", size);
 			await open("setup");
 			await seen("Setting up", "[data-view]");
 			await rest(it_);
@@ -228,7 +239,7 @@ it(`draws a followed run (${COLOR})`, { timeout: 300_000 }, async () => {
 		assert.deepEqual(wrong, [], `${wrong.length} things to fix:\n${wrong.join("\n")}`);
 	} finally {
 		delete process.env.NEEDS_YOU_DEAF;
-		for (const name of ["host", "back", "stop", "away", "setup", "noconv", "nope"]) pass(name);
+		for (const name of ["host", "back", "stop", "away", "low", "setup", "noconv", "nope"]) pass(name);
 		await import("node:fs").then(({ rmSync }) => rmSync(`${cwd}/hang`, { force: true }));
 		await it_.close();
 	}

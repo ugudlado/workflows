@@ -6,7 +6,7 @@ import { Button, Chip, SegmentedControl, SkeletonText } from "@earendil-works/el
 import { ArrowBackIcon, CheckIcon, CloseIcon, OpenInNewIcon, VisibilityIcon } from "@earendil-works/pi-roam/v1/web";
 import { Transcript, WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
-import { askOf } from "./asks.ts";
+import { askOf, type Low, WORDS } from "./asks.ts";
 import type { Followed, Step } from "./follow.ts";
 import { useNow } from "./late.ts";
 import styles from "./page.module.css";
@@ -142,6 +142,21 @@ function Asked({ step: { asked, phase }, workflow }: { readonly step: Step; read
 	);
 }
 
+/** Why nothing works in this step just now. */
+const Pause = ({ low }: { readonly low: Low | undefined }) => (
+	<div className={styles.notice} data-pause="">
+		<span>
+			<b>Waits for free memory.</b>{" "}
+			{low !== undefined &&
+				`The agents' machine had ${low.free} MB when the wait began, and this step starts with ${low.needs} MB. `}
+			It looks again every minute, and asks you after half an hour.
+		</span>
+	</div>
+);
+
+/** A look at the free memory, or the minute after it: neither is work of the step. */
+const isLook = ({ kind, label }: Step): boolean => kind === "sleep" || label.includes("MemAvailable");
+
 export function StepView(props: {
 	readonly followed: Followed | undefined;
 	readonly gone: boolean;
@@ -177,7 +192,9 @@ export function StepView(props: {
 			one.kind === "agent" && one.conversation !== undefined && (read === undefined || one.label === read.role),
 	);
 	const agents = calls.some((one) => one.kind === "agent");
-	const commands = calls.filter((one) => one.kind !== "input" && one.kind !== "agent");
+	const isTask = run.workflow === WORDS.workflow;
+	const commands = calls.filter((one) => one.kind !== "input" && one.kind !== "agent" && !(isTask && isLook(one)));
+	const pauses = mark?.waitsFor === WORDS.memory;
 	const questions = calls.filter((one) => one.asked !== undefined);
 	return (
 		<div className={styles.view} data-fill={agent !== undefined || undefined} data-view="">
@@ -198,6 +215,7 @@ export function StepView(props: {
 				)
 			) : (
 				<>
+					{pauses && <Pause low={followed.low} />}
 					{questions.map((one) => (
 						<Asked key={one.id} step={one} workflow={run.workflow} />
 					))}
@@ -217,7 +235,7 @@ export function StepView(props: {
 					) : commands.length > 0 ? (
 						<Commands calls={commands} />
 					) : (
-						questions.length === 0 && <p className={styles.words}>Nothing has run in this step yet.</p>
+						questions.length === 0 && !pauses && <p className={styles.words}>Nothing has run in this step yet.</p>
 					)}
 				</>
 			)}

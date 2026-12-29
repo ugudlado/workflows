@@ -13,6 +13,7 @@ import {
 	ForumIcon,
 	InfoIcon,
 	LayersIcon,
+	MoreHorizIcon,
 	StopCircleIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -27,6 +28,7 @@ const ICONS: Record<Look, ReactNode> = {
 	held: <ForumIcon />,
 	chat: <ChatBubbleIcon />,
 	working: <WorkingMark working />,
+	paused: <MoreHorizIcon />,
 	done: <CheckIcon />,
 	failed: <CloseIcon />,
 	stopped: <StopCircleIcon />,

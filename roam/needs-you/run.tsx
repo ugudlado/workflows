@@ -39,7 +39,9 @@ export function RunPane(props: {
 	const reading = useRef<HTMLElement>(null);
 	const liveId = row !== undefined && waits(row) ? row.question : undefined;
 	const held = useRead(runs, runKey, liveId, sent?.question);
-	const { followed, failed, gone } = useFollow(runs, runKey, `${row?.state}/${row?.phase}/${row?.question}`);
+	// The first of what comes next changes when a step begins to wait for memory, and when it goes on.
+	const sign = `${row?.state}/${row?.phase}/${row?.question}/${row?.next?.[0]}`;
+	const { followed, failed, gone } = useFollow(runs, runKey, sign);
 	// The step that the person pressed; none: what happens now.
 	const [pressed, setPressed] = useState<string>();
 	// What was said here, shown while the run goes on.

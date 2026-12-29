@@ -5,6 +5,7 @@
 import { isChordError, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { type PlainAccess, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useState } from "react";
+import { type Low, lowOf } from "./asks.ts";
 import { modelsOf } from "./models.ts";
 import type { Runs } from "./vendor/thermoloop/extensions/roam/contract.ts";
 import type { RunDetail, RunView, StepView } from "./vendor/thermoloop/packages/workflows/verbs.ts";
@@ -18,14 +19,18 @@ export type Followed = {
 	readonly steps: readonly Step[];
 	/** The model of each step, when the workflow logged them. */
 	readonly models?: Readonly<Record<string, string>> | undefined;
+	/** Why its step last waited for memory. */
+	readonly low?: Low | undefined;
 };
 
 /** A run as the line and the steps may see it. The step that asks now carries the question's text too: both go. */
 export function followedOf({ run, steps, log = [] }: RunDetail): Followed {
 	const { question: _open, ...rest } = run;
 	const models = modelsOf(log);
+	const low = lowOf(log, run.phase);
 	return {
 		...(models === undefined ? {} : { models }),
+		...(low === undefined ? {} : { low }),
 		run: rest,
 		steps: steps.map(({ question, answer, label, ...step }) => {
 			const open = step.kind === "input" && step.state === "running";

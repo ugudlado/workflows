@@ -4,6 +4,8 @@ One Pi Roam app, "Work": one page for all work of a Pi, as threads: a thread is 
 **task** (a Thermoloop run). **Needs you** stands on top: tasks that wait (the oldest first), then chats that ask.
 
 The list is one flat list, each row with its project: **Working**, then **Recent** (newest first, twenty at a time).
+A task that waits for its machine, or for free memory there, stays under Working with three still dots and says what it
+waits for.
 The menu beside the search field filters it to one or more projects (or "No project") and can group it by project
 instead; a fold, the grouping and the filter are kept on the device. While the list is filtered it still says how many
 need you elsewhere. The search looks at the titles of all threads and is not kept.

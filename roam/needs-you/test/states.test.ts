@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { type OpenPageOptions, person } from "@earendil-works/pi-roam/v1/testing";
-import { gate, type Patch, PHONE, type World, world } from "./page.ts";
+import { gate, memoryGate, type Patch, PHONE, type World, world } from "./page.ts";
 import { approvalQuestion } from "./texts.ts";
 
 const APPROVAL = [["approve-plan", approvalQuestion("## In short\n\nSay hello.", "Sound.")]] as const;
@@ -126,6 +126,44 @@ describe("the states of the page", () => {
 			delete process.env.NEEDS_YOU_noconv;
 			delete process.env.NEEDS_YOU_nope;
 			for (const name of ["away", "noconv", "nope", "bare"]) pass(name);
+			await it_.close();
+		}
+	});
+
+	it("tells a task that waits for memory from one that works, until it works", { timeout: 110_000 }, async () => {
+		const it_ = await world();
+		const { browser, start, pass, open, until } = it_;
+		const row = 'document.querySelector("[data-group=working] [data-run=low]")';
+		const step = (is: string) => until(`document.querySelector('[data-step="review"][data-state="${is}"]')`);
+		try {
+			await start("low", "Greet by name", [
+				'phase("build");',
+				'await sh(["true"]);',
+				'phase("review");',
+				memoryGate("review", "memory"),
+				gate("rest"),
+			]);
+			await open("low");
+			await step("paused");
+			await until(`${row}?.textContent.includes("Review · waits for free memory")`);
+			assert.deepEqual(
+				await browser.evaluate(
+					`[document.querySelector('[data-step="review"]').ariaLabel.split(", ")[1], document.querySelector("[data-pause]").textContent, document.querySelector("[data-view]").textContent.includes("MemAvailable"), document.querySelectorAll("[data-step]").length]`,
+				),
+				[
+					"waits for free memory",
+					"Waits for free memory. The agents' machine had 900 MB when the wait began, and this step starts with 2100 MB. It looks again every minute, and asks you after half an hour.",
+					false,
+					3,
+				],
+			);
+			pass("memory");
+			await step("working");
+			await until(`${row}?.textContent.includes("Review · 6 of 7")`);
+			assert.equal(await browser.evaluate('document.querySelector("[data-pause]")'), null);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			for (const name of ["memory", "rest"]) pass(name);
 			await it_.close();
 		}
 	});

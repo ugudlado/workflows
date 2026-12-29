@@ -9,7 +9,7 @@ import { type Ask, armed, type Comment, confirming, DOUBLE_MS, UNARMED, type Wor
 import { askKey, CLEAR, deskAfter, deskAt } from "../desk.ts";
 import { moved, needsOf, nextNeed, settled } from "../queue.ts";
 import type { RunRow } from "../vendor/thermoloop/extensions/roam/contract.ts";
-import { agentQuestion, approvalQuestion, needsQuestion } from "./texts.ts";
+import { agentQuestion, approvalQuestion, memoryQuestion, needsQuestion } from "./texts.ts";
 
 const of = (phase: string, text: string, workflow = "task"): Ask => askOf({ workflow, phase, question: { text } });
 const ids = (ask: Ask): string[] => ask.choices.map(({ id }) => id);
@@ -52,6 +52,14 @@ describe("which question this is", () => {
 
 	it("has the login's two choices", () => {
 		assert.deepEqual(ids(of("ship", WORDS.login)), ["logged-in", "stop"]);
+	});
+
+	it("has a start and a stop when the machine is short of memory, for the step that waits alone", () => {
+		const ask = of("review", memoryQuestion("review"));
+		assert.deepEqual(ids(ask), ["start", "stop"]);
+		assert.equal(ask.free, false);
+		assert.deepEqual(ids(of("build", memoryQuestion("review"))), ["send"]);
+		assert.deepEqual(ids(of("plan", agentQuestion(memoryQuestion("plan")))), ["send", "stop"]);
 	});
 
 	it("takes an agent's question that copies the approval's words for an agent's question", () => {
@@ -205,6 +213,8 @@ describe("flow.js itself", { skip: SRC === undefined && "set WORKFLOWS_SRC to a 
 			'input(`${step.id} needs you: ${reason}\\n\\nAnswer "again" to go on with ${target}, or write what to do there. Start with "plan:" or another step (${earlier(at).join(", ")}) to go there instead. "stop" ends the run.`)',
 			`await input('${WORDS.login.replace("'", "\\'")}')`,
 			`await input(\`\${out.ask}\\n\\n("stop" ends the run.)\`)`,
+			"const low = `the agents' machine has ${free} MB of free memory, and ${step.id} starts with ${MEMORY.free}`",
+			'input(`I waited half an hour: ${low}. Close something there if you can. Answer "go" to start ${step.id} now, or "stop" to end the run.`)',
 		])
 			assert.ok(source.includes(said), said);
 	});
@@ -228,6 +238,9 @@ describe("flow.js itself", { skip: SRC === undefined && "set WORKFLOWS_SRC to a 
 		assert.equal(plainWord(sent(needs, "again")), "again");
 		assert.deepEqual(heard(sent(needs, "back", { to: "build", note: "yes" }), 0), { to: "build", note: "yes" });
 		assert.deepEqual(heard(sent(needs, "stop"), 0), { no: true });
+		const memory = of("build", memoryQuestion("build"));
+		assert.deepEqual(heard(sent(memory, "start"), 0), { yes: true });
+		assert.deepEqual(heard(sent(memory, "stop"), 0), { no: true });
 		// The login takes "go" alone.
 		assert.equal(plainWord(sent(of("ship", WORDS.login), "logged-in")), "go");
 		assert.notEqual(plainWord(sent(of("ship", WORDS.login), "stop")), "go");

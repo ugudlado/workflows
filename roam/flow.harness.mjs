@@ -20,6 +20,7 @@ export function place({ branch = "task/wt", origin = true } = {}) {
   const g = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   mkdirSync(`${root}/bin`); mkdirSync(`${root}/home`); writeFileSync(`${root}/bin/gh`, GH); chmodSync(`${root}/bin/gh`, 0o755); writeFileSync(`${root}/in`, "");
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", `${root}/origin.git`]); execFileSync("git", ["clone", "-q", `${root}/origin.git`, `${root}/repo`], { stdio: "ignore" });
+  writeFileSync(`${root}/bin/awk`, AWK, { mode: 0o755 });
   const repo = `${root}/repo`; g(repo, "config", "user.email", "t@t.test"); g(repo, "config", "user.name", "t"); g(repo, "checkout", "-q", "-B", "main");
   writeFileSync(`${repo}/package.json`, JSON.stringify({ scripts: { test: "sh t.sh" } })); writeFileSync(`${repo}/t.sh`, "! grep -q ^w a.txt"); writeFileSync(`${repo}/a.txt`, "bad\n");
   g(repo, "add", "-A"); g(repo, "commit", "-qm", "one"); g(repo, "push", "-q", "origin", "main");
@@ -34,6 +35,10 @@ const GOOD = {
   build: { title: "Make a good, cc @someone" }, review: { verdict: "pass" }, verify: { verdict: "pass", criteria: "2/2" },
 };
 const WRITES = { plan: ["plan.md"], "check-answer": ["review.md"], "plan-review": ["plan-review.md"], build: [], review: ["review.md", "notes.md"], verify: ["verify.md", "pr.md"] };
+/** Prints the file `free` as the free memory. A test that writes no such file has none to read, as on a Mac. */
+const AWK = `#!/bin/sh
+for last; do :; done; [ "$last" != /proc/meminfo ] || { cat "$GHDIR/free" 2>/dev/null; exit; }
+PATH=\${PATH#*:} exec awk "$@"`;
 export const write = (p, file, text) => writeFileSync(`${p.cwd}/${file}`, text);
 let writes = 0;
 /** A good turn of `step`: its texts, the work, and its answer with `given` over it. */
@@ -44,11 +49,11 @@ export function act(p, step, given = {}) {
 }
 /** `agents[step]`: one entry per turn of the step, each an object for the answer or (p, prompt, step) => reply; the last one repeats. */
 export async function go(p, { agents = {}, answers = [], args = {}, config = {} } = {}) {
-  const said = { prompts: [], questions: [], steps: [], cmds: [], models: {}, on: {}, log: [], chats: new Set() }; const turn = {};
+  const said = { prompts: [], questions: [], steps: [], next: [], cmds: [], models: {}, on: {}, log: [], chats: new Set() }; const turn = {};
   const once = (cmd) => { const a = typeof cmd === "string" ? ["sh", "-c", cmd] : cmd; return spawnSync(a[0], a.slice(1), { cwd: p.cwd, env: p.env, encoding: "utf8" }); };
   const twice = (cmd) => { said.cmds.push([cmd].flat().join(" ")); once(cmd); return once(cmd); };
   const sh = async (cmd, o) => { const r = twice(cmd); if (r.status !== 0) { const m = `${cmd} failed: ${r.stdout}${r.stderr}`; if (o?.settle) return { error: m }; throw new Error(m); } return r.stdout.replace(/\n$/, ""); };
-  const G = { args: { task: "Make a.txt good\nmore", start: p.start, ...args }, config, runId: "r1", cwd: p.cwd, sh, ok: async (c) => twice(c).status === 0, phase: (t) => said.steps.push(t), log: (line) => said.log.push(line), title() {}, parallel: (thunks) => Promise.all(thunks.map((thunk) => thunk())),
+  const G = { args: { task: "Make a.txt good\nmore", start: p.start, ...args }, config, runId: "r1", cwd: p.cwd, sh, ok: async (c) => twice(c).status === 0, phase: (t, next) => (next === undefined ? said.steps.push(t) : said.next.push([t, ...next])), log: (line) => said.log.push(line), title() {}, sleep: async (ms) => p.sleep(ms), parallel: (thunks) => Promise.all(thunks.map((thunk) => thunk())),
     input: async (q) => { said.questions.push(q); if (answers.length === 0) throw new Error(`no answer for: ${q.slice(0, 600)}`); const a = answers.shift(); return typeof a === "function" ? a(q) : a; },
     session: ({ as, provider, model }, chat = {}) => ({ ask: async (prompt, { settle } = {}) => {
       said.models[as] = model; said.on[as] = `${provider}/${model}`; said.prompts.push([as, prompt]); said.chats.add(chat); const list = agents[as] ?? [{}]; const n = (turn[as] = (turn[as] ?? 0) + 1); const f = list[Math.min(n, list.length) - 1];

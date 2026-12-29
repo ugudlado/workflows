@@ -6,7 +6,9 @@ Decisions about workflows' tooling and checks, the upkeep log, and gaps that are
 
 - Code review and goal check are two Fable agents of one step, side by side (owner, 2026-12-29). It costs one more agent a round and saves the time of the shorter one. First live run: plan 30 s, build 18 s, checks 17 s, both reviews 38 s, a draft pull request after about 2 minutes.
 - Each step's model can be given at the start, and a change can stay on the machine (`local`, or no remote).
+- A step with an agent waits for 2.1 GB of free memory (owner, 2026-12-29): the server has other work, and when it runs out more than the run stops. It is one look for the two reviewers too, because the server's 1.5 GB limit is for all agents together. The number is fixed in `flow.js`; make it a setting when a second server needs another one.
 - The page `needs-you/` lives here, because it follows the words and steps of `task`: both change in one pull request. It replaces the Threads plugin of dbachelder on the owner's Pi Roam.
+- While a step waits for memory, `task` says `free memory` as the first of its phases to come: it is the only field for it that Thermoloop's list has. The page draws such a step as waiting, not working; Thermoloop's own page shows it as a phase to come, and counts the phases from then on (too few when a step is sent back after it).
 - Known gaps: the workflow's tests run in Node, not in Thermoloop. One page test timed out once while all files ran at the same time; the cause is not known, and it has passed since.
 
 ## 2026-12-29: `roam/`, one workflow for Pi Roam

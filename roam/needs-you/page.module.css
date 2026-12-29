@@ -470,6 +470,12 @@
 	color: var(--semantic-color-text-on-secondary-fill-warning);
 }
 
+/* It needs nobody. */
+.notice[data-pause] {
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
 .error {
 	box-sizing: border-box;
 	inline-size: calc(100% - 2 * var(--semantic-dimension-space-padding-x-large));
@@ -814,6 +820,12 @@
 .step[data-state="working"] .sign {
 	border-color: var(--semantic-color-border-information);
 	background: var(--semantic-color-background-fill-secondary-information);
+}
+
+.step[data-state="paused"] .sign {
+	border-color: var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-secondary);
 }
 
 .step[data-state="waiting"] .sign {

@@ -1,17 +1,21 @@
-// The line of a run: its steps in order, each with a state and its time. `task` calls `phase(step.id)` without the steps
-// to come, so those of `task` are known here. A step that nobody knows still shows: a changed workflow makes the line less
+// The line of a run: its steps in order, each with a state and its time. `task` says the steps
+// to come only once it has waited for memory, so those of `task` are known here. A step that nobody knows still shows: a changed workflow makes the line less
 // complete and never wrong.
 
 import { WORDS } from "./asks.ts";
 import type { Followed, Step } from "./follow.ts";
+import type { RunView } from "./vendor/thermoloop/packages/workflows/verbs.ts";
 
-export type MarkState = "done" | "working" | "waiting" | "failed" | "stopped" | "todo";
+/** "waiting": for the person. "paused": for something else, and it goes on by itself. */
+export type MarkState = "done" | "working" | "waiting" | "paused" | "failed" | "stopped" | "todo";
 
 export type Mark = {
 	/** The phase. */
 	readonly id: string;
 	readonly name: string;
 	readonly state: MarkState;
+	/** What it waits for, when it is paused. */
+	readonly waitsFor?: string;
 	/** All its runs together; none: it is to come. */
 	readonly ms: number | undefined;
 	/** How often it ran. */
@@ -47,6 +51,13 @@ const BARE = "";
 /** The phase the run is at; none: it sets up. */
 const phaseOf = ({ run, steps }: Followed): string | undefined =>
 	run.phase === SETUP ? undefined : (run.phase ?? (steps.length > 0 ? BARE : undefined));
+
+/** What a run that goes on waits for, other than the person: its machine, or free memory there; none: it works. */
+export function pauseOf(run: Pick<RunView, "workflow" | "state" | "waitsFor" | "next">): string | undefined {
+	if (run.state !== "running") return undefined;
+	const memory = run.workflow === WORDS.workflow && run.next?.[0] === WORDS.memory;
+	return run.waitsFor ?? (memory ? WORDS.memory : undefined);
+}
 
 type Spans = { calls: Step[]; times: number; ms: number };
 
@@ -106,7 +117,10 @@ export function lineOf(detail: Followed, now: number): Mark[] {
 		if (at >= 0) after = at;
 		else order.splice(++after, 0, id);
 	}
-	if (goes) for (const id of run.next ?? []) if (!order.includes(id)) order.push(id);
+	const pause = pauseOf(run);
+	// Free memory is no step of `task`.
+	const next = (run.next ?? []).filter((id) => known.length === 0 || id !== WORDS.memory);
+	if (goes) for (const id of next) if (!order.includes(id)) order.push(id);
 	// -1: it is setting up, and all is to come.
 	const cursor = current === undefined ? -1 : order.indexOf(current);
 	const answerAt = ran.has(ASIDE) ? order.indexOf(ASIDE) : order.length;
@@ -119,7 +133,7 @@ export function lineOf(detail: Followed, now: number): Mark[] {
 				: "done";
 	const state = (id: string, at: number): MarkState | undefined => {
 		if (!goes) return !ran.has(id) ? undefined : id === current ? ended : "done";
-		if (at === cursor) return run.state === "waiting" ? "waiting" : "working";
+		if (at === cursor) return run.state === "waiting" ? "waiting" : pause === undefined ? "working" : "paused";
 		if (at < cursor) return ran.has(id) ? "done" : undefined;
 		return at > answerAt || (id === ASIDE && !ran.has(id)) ? undefined : "todo";
 	};
@@ -132,6 +146,7 @@ export function lineOf(detail: Followed, now: number): Mark[] {
 				id,
 				name: names.get(id) ?? (id === BARE ? "Work" : id),
 				state: is,
+				...(is === "paused" && pause !== undefined ? { waitsFor: pause } : {}),
 				ms: got?.ms,
 				times: got?.times ?? 0,
 				calls: got?.calls ?? [],
