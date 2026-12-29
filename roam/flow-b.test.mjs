@@ -29,6 +29,21 @@ test("quick again after the work began is refused, so nothing goes on without th
   const r = await go(place(), { agents: { plan: [{ kind: "quick" }, (q, x, step) => act(q, step, { kind: "quick" }), (q, x, step) => { assert.match(x, /only for a first plan/); return act(q, step, { kind: "change" }); }], build: [{ status: "failed", summary: "can't work" }] }, answers: ["stop"] });
   is(r, "stopped"); assert.match(r.said.questions[0], /Shall I build/);
 });
+const memory = (p, mb) => writeFileSync(`${p.root}/free`, `${mb}\n`); const worse = (mb) => doing((q) => { write(q, "a.txt", "worse\n"); memory(q, mb); });
+test("a step waits for free memory, one line says so, and it then starts with what it was sent back for", async () => {
+  const p = place(); let slept = 0; p.sleep = (ms) => { assert.equal(ms, 60_000); if (++slept === 3) memory(p, 2100); };
+  const r = await go(p, { agents: { ...quick, build: [worse(2099), {}] } });
+  is(r, "done"); assert.equal(slept, 3); assert.equal(r.said.questions.length, 0); assert.match(promptsOf(r.said, "build")[1], /npm run -s test` fails/);
+  assert.deepEqual(r.said.log.filter((line) => /waits/.test(line)), ["build waits: the agents' machine has 2099 MB of free memory, and build starts with 2100"]);
+});
+test("after half an hour without memory the person decides: stop, or start with nothing lost", async () => {
+  const p = place(); let slept = 0; p.sleep = () => { slept++; }; const agents = { ...quick, build: [worse(700), doing((q) => memory(q, 9000))] };
+  const lastly = () => { assert.equal(slept, 30); return "go"; };
+  const r = await go(p, { agents, answers: ["no", "wait", lastly] });
+  is(r, "done"); assert.equal(r.said.questions.length, 3); assert.equal(promptsOf(r.said, "build").length, 2); assert.match(r.said.questions[0], /half an hour: the agents' machine has 700 MB/); assert.match(promptsOf(r.said, "build")[1], /npm run -s test` fails/);
+  const q = place(); q.sleep = () => {}; const s = await go(q, { agents, answers: ["stop"] });
+  is(s, "stopped", /stopped it at build: [^]*700 MB[^]*The work is on feature\/make-a-txt-good/); assert.equal(promptsOf(s.said, "build").length, 1);
+});
 test("the default branch moves on: rebased and checked again; a conflict goes to the builder and is reviewed again", async () => {
   const p = place(); const r = await go(p, { agents: { ...quick, review: [doing(() => merge(p, "other", "x"))] } }); is(r, "done"); p.g(p.repo, "fetch", "-q"); assert.equal(p.g(p.repo, "diff", "--name-only", "origin/main", "origin/feature/make-a-txt-good"), "a.txt");
   const c = place(); let once = 0;

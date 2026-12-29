@@ -1,5 +1,5 @@
 // The code review and the goal check, at the same time.
-import { test } from "./flow.harness.mjs"; import assert from "node:assert/strict"; import { existsSync } from "node:fs";
+import { test } from "./flow.harness.mjs"; import assert from "node:assert/strict"; import { existsSync, writeFileSync } from "node:fs";
 import { place, go, pr, remote, promptsOf, act, write } from "./flow.harness.mjs";
 const is = (r, status, words = /./) => { assert.equal(r.result.status, status, JSON.stringify(r.result)); assert.match(r.result.report.join("\n"), words); };
 const none = () => assert.fail("no agent may run"); const quick = { plan: [{ kind: "quick" }] };
@@ -49,6 +49,13 @@ test("what one found goes to the builder also when the other one failed or did n
   for (const verify of [[away, {}], [() => "none }", () => "none }", {}]]) {
     const r = await go(place(), { agents: { ...quick, review: [{ verdict: "needs_work", summary: "a leak" }, {}], verify } }); is(r, "done"); assert.equal(r.said.questions.length, 0); assert.match(promptsOf(r.said, "build")[1], /a leak/); assert.ok(r.said.log.some((line) => /^verify (failed|did not end)/.test(line)));
   }
+});
+test("both wait for free memory together: one look, one line, and neither starts before", async () => {
+  const p = place(); let slept = 0; const memory = (mb) => writeFileSync(`${p.root}/free`, `${mb}\n`); p.sleep = () => { if (++slept === 2) memory(2100); };
+  const starts = (q, x, step) => { assert.equal(slept, 2); return act(q, step); };
+  const r = await go(p, { agents: { ...quick, build: [(q, x, step) => { const y = act(q, step); memory(900); return y; }], review: [starts], verify: [starts] } }); is(r, "done");
+  assert.deepEqual(r.said.log.filter((line) => /waits/.test(line)), ["review waits: the agents' machine has 900 MB of free memory, and review starts with 2100"]);
+  assert.equal(r.said.cmds.filter((cmd) => /MemAvailable/.test(cmd)).length, 5);
 });
 test("nothing is cleaned while the other one still works, and a file that Git does not know is no change", async () => {
   const p = place(); let made = false;

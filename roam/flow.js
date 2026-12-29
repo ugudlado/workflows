@@ -6,6 +6,8 @@
 
 const MOST_STEPS = 60;
 const MOST_ASKS = 5;
+/** The megabytes of free memory that a step's agents start with: 600 stay free when they take the 1500 that our server allows them all together. And how many minutes to wait for them, with a look after each. */
+const MEMORY = { free: 2100, minutes: 30 };
 const QUICK = { files: 3, lines: 40 };
 const LOCKS = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|uv\.lock|poetry\.lock|Cargo\.lock|go\.sum|Gemfile\.lock|composer\.lock)$/i;
 const YES = ["yes", "y", "ok", "approve", "approved", "build it", "go", "go ahead"];
@@ -257,6 +259,10 @@ async function turnsOf(step, prompt, settle) {
 
 /** The agent of a step, and at the same time the one beside it. The step passes when both do. */
 async function runAgents(step, why) {
+	const stopped = await waitForMemory(step);
+
+	if (stopped !== undefined) return stopped;
+
 	const group = groupOf(step);
 	const together = group.length > 1;
 	const before = await headOf();
@@ -307,6 +313,31 @@ async function runAgents(step, why) {
 	for (const [n, one] of group.entries()) if (n > 0) keep(one, results[n].out);
 
 	return results[0];
+}
+
+/**
+ * Waits until the machine has memory for the agents of `step`: when a server runs out, more than this run stops. After half an
+ * hour the person decides. A machine without /proc/meminfo, such as a Mac, is not measured. A result ends the run.
+ */
+async function waitForMemory(step) {
+	for (let look = 0; ; look++) {
+		const free = await sh(["sh", "-c", "awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null || true"]);
+
+		if (free === "" || Number(free) >= MEMORY.free) return undefined;
+		const low = `the agents' machine has ${free} MB of free memory, and ${step.id} starts with ${MEMORY.free}`;
+
+		if (look === MEMORY.minutes) {
+			let answer;
+
+			// Only a clear yes starts it: a "wait" must not.
+			while (!YES.includes(answer) && !NO.includes(answer)) answer = plainWord(await input(`I waited half an hour: ${low}. Close something there if you can. Answer "go" to start ${step.id} now, or "stop" to end the run.`));
+
+			return NO.includes(answer) ? end("stopped", `You stopped it at ${step.id}: ${low}`, ...(state.branch ? [`The work is on ${state.branch} in ${cwd}`] : [])) : undefined;
+		}
+
+		if (look === 0) log(`${step.id} waits: ${low}`);
+		await sleep(60_000);
+	}
 }
 
 // --- the steps of the host

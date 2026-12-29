@@ -24,6 +24,9 @@ export const WORDS = {
 const NEEDS =
 	/^([a-z-]+) needs you: ([\s\S]*)\n\nAnswer "again" to go on with ([a-z-]+), or write what to do there\. Start with "plan:" or another step \(([^()\n]*)\) to go there instead\. "stop" ends the run\.$/;
 
+const MEMORY =
+	/^I waited half an hour: the agents' machine has \d+ MB of free memory, and ([a-z-]+) starts with \d+\. Close something there if you can\. Answer "go" to start \1 now, or "stop" to end the run\.$/;
+
 type Some = Pick<Choice, "id" | "label" | "says" | "effect" | "done" | "send"> & Partial<Choice>;
 const choice = (one: Some): Choice => ({ needsReason: false, quotes: false, back: [], danger: false, ...one });
 
@@ -148,6 +151,24 @@ export function askOf({ workflow, phase = "", question: { text } }: Asking): Ask
 					send: () => "go",
 				}),
 				stop("Ends the run. Nothing is pushed."),
+			],
+		};
+	const [, starts] = MEMORY.exec(text) ?? [];
+	if (starts !== undefined && starts === phase)
+		return {
+			label: "Little memory left",
+			document: text,
+			free: false,
+			choices: [
+				choice({
+					id: "start",
+					label: "Start anyway",
+					says: `Goes on with ${starts}`,
+					effect: `${starts} starts now. If the memory runs out, more than this run can stop.`,
+					done: "Started",
+					send: () => "go",
+				}),
+				stop("Ends the run. What it made stays."),
 			],
 		};
 	const needs = needsOf(text, phase);
