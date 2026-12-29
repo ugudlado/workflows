@@ -22,7 +22,10 @@ export function convert(file) {
 	const { name, summary, steps } = parse(readFileSync(file, "utf8"));
 	const ids = new Set(steps.map(({ id }) => id));
 
-	for (const step of steps) {
+	for (const [at, step] of steps.entries()) {
+		// The step before it decides for both, and `build` is the one agent whose changes stay.
+		if (step.beside && (step.beside !== steps[at - 1]?.id || !steps[at - 1].charter || step.beside === "build" || !step.charter || !steps[at - 1].goto?.verdict || !step.out?.verdict || step.goto || step.back || step.tries))
+			throw new Error(`${step.id}: beside is for an agent right after the one that it works beside, not build, and without its own goto, back and tries; both have a verdict`);
 		if (!step.gate && !step.charter && !HOST.has(step.id)) throw new Error(`${step.id}: no gate, no charter, and flow.js does not do it`);
 		if (step.charter && !step.model) throw new Error(`${step.id}: no model`);
 		for (const to of [step.back, ...Object.values(step.goto ?? {}).flatMap(Object.values)]) if (to !== undefined && to !== "end" && !ids.has(to)) throw new Error(`${step.id} goes to ${to}, which is not here`);
@@ -35,6 +38,7 @@ export function convert(file) {
 		args: {
 			task: { type: "text", description: "What to do or what you want to know, in your words", positional: true, required: true, label: "task" },
 			ticket: { type: "string", description: "The ticket, such as ABC-12: it goes in the branch" },
+			local: { type: "boolean", description: "Keep the change on this machine: nothing is fetched or pushed, and no pull request is opened" },
 		},
 		worktree: true,
 		exit: { done: 0, stopped: 1, blocked: 1 },

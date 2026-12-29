@@ -13,7 +13,11 @@ const NO = ["stop", "cancel"];
 const INSTALL = "if [ -f package-lock.json ]; then npm ci --no-audit --no-fund --loglevel=error; elif [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; elif [ -f uv.lock ]; then uv sync --frozen; fi";
 
 const { steps } = FLOW;
+/** The model of a step as `provider/id`: that of its own role, which a start or config.json gives, else the one of the YAML. The role `*` is for other workflows. */
+const modelOf = ({ id, model }) => config.roles?.[id]?.model ?? `claude-code/${model}`;
 const find = (id) => steps.findIndex((step) => step.id === id);
+/** A step and the ones that run at the same time as it. */
+const groupOf = (step) => [step, ...steps.filter(({ beside }) => beside === step.id)];
 const request = args.ticket === undefined ? args.task : `Ticket ${args.ticket}\n${args.task}`;
 
 const short = (text, most) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
@@ -40,6 +44,12 @@ const startOf = () => sh(["git", "merge-base", state.base.ref, "HEAD"]);
 const restore = (commit) => sh(["sh", "-c", 'git reset -q --hard "$1" && git clean -fdq', "restore", commit]);
 
 async function fetchBase() {
+	// Asked for, or a repository without a remote: the change stays here, on top of the commit that the run started from.
+	if (args.local || !(await ok(["git", "remote", "get-url", "origin"]))) {
+		state.base = { name: "the start commit", ref: args.start, local: true };
+		return;
+	}
+
 	const remote = await sh(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { settle: true });
 	const name = remote.error === undefined ? remote.replace("origin/", "") : "main";
 	const ref = `refs/remotes/origin/${name}`;
@@ -73,7 +83,7 @@ async function startWork() {
 	// The host's own name for a branch: anything else is a name that the person gave.
 	const own = given === `${FLOW.name}/${cwd.split("/").at(-1)}`;
 	const branch = own ? `${state.out.type}/${slug}` : given;
-	const heads = (await sh(["git", "ls-remote", "--heads", "origin"])).split("\n").map((line) => line.split("\trefs/heads/")[1] ?? "");
+	const heads = (state.base.local ? "" : await sh(["git", "ls-remote", "--heads", "origin"])).split("\n").map((line) => line.split("\trefs/heads/")[1] ?? "");
 	const ofTicket = ticket === undefined ? undefined : new RegExp(`(^|[^A-Z0-9])${ticket}([^A-Z0-9]|$)`);
 	// With a branch of the person's own, only that branch counts, so that a second start for a ticket is possible.
 	const taken = heads.find((head) => head === branch || (own && (head.replace(/^[^/]*\//, "") === slug || ofTicket?.test(head.toUpperCase()))));
@@ -112,17 +122,25 @@ function lastObject(reply) {
 	return undefined;
 }
 
-const outs = (step) => Object.entries(step.out).map(([name, spec]) => ({ name, isFile: name.endsWith(".md"), ...spec }));
+const outs = (step) => Object.entries(step.out ?? {}).map(([name, spec]) => ({ name, isFile: name.endsWith(".md"), ...spec }));
+/** Why a step sends its work back: its summary and its first text. */
+const reasonOf = (step, out) => [out.summary, state.texts[outs(step)[0].name]].filter(isText).join("\n\n");
+/** Keeps what later steps and the report read of an answer. */
+function keep(step, out) {
+	if (out.summary) state.summaries[step.id] = short(oneLine(out.summary), 600);
+	for (const { name } of outs(step)) if (out[name] !== undefined) state.out[name] = out[name];
+}
 /** Whether `out` is needed with the values that `answer` has. */
 const needed = ({ when = {} }, answer) => Object.entries(when).every(([key, wanted]) => [wanted].flat().includes(answer[key]));
-const asks = (answer) => Object.values(answer).includes("await_input");
+/** Whether `answer` is a question to the person, of a step that can ask one. */
+const asks = (step, answer) => outs(step).some(({ name, values }) => values?.includes("await_input") && answer[name] === "await_input");
 
 /** Each way in which `answer` is not what `step` must give. */
 function problemsOf(step, answer, texts) {
 	if (answer === undefined || !["completed", "failed"].includes(answer.status)) return ["your reply does not end in the JSON object that I asked for"];
 	if (!isText(answer.summary)) return ["`summary` is missing"];
 	if (answer.status === "failed") return [];
-	if (asks(answer)) return isText(answer.ask) ? [] : ["await_input needs `ask`, the question to the person"];
+	if (asks(step, answer)) return isText(answer.ask) ? [] : ["await_input needs `ask`, the question to the person"];
 	const problems = [];
 
 	// Else a change that was sent back could go on without the approval, and without being measured.
@@ -184,59 +202,111 @@ function briefOf(step, place, inputs) {
 		.join("\n\n");
 }
 
-/** One turn of a step, and one more when its answer is not what it must be. A step keeps its chat for the whole run. */
-async function runAgent(step, why) {
-	const before = await headOf();
-	const place = await placeOf();
+/** The id can have a slash too, such as `opencode/anthropic/claude-sonnet`. */
+function splitModel(name) {
+	const slash = name.indexOf("/");
+
+	return { provider: name.slice(0, slash), model: name.slice(slash + 1) };
+}
+
+/** The prompt of a step's next turn. A step keeps its chat for the whole run. */
+function promptOf(step, before, place, why) {
 	const known = state.chats[step.id];
-	const chat = (state.chats[step.id] ??= { seen: {}, session: session({ as: step.id, provider: "claude-code", model: step.model }) });
+	const chat = (state.chats[step.id] ??= { seen: {}, session: session({ as: step.id, ...splitModel(modelOf(step)) }) });
 	const said = state.notes.slice(chat.notes ?? state.notes.length);
-
 	const inputs = inputsOf(step, chat);
-
-	let prompt =
-		known === undefined
-			? briefOf(step, place, inputs) + (why === undefined ? "" : `\n\n${fenced("Why this step runs now", why)}`)
-			: [
-					"Your step runs again in this chat, with the same rules. What you gave before is out of date: do the work that the text below asks for, give each of your texts again in full, and end with the whole JSON object.",
-					`${place}${chat.head && chat.head !== before ? ` In your last turn, HEAD was ${chat.head}.` : ""}`,
-					...inputs,
-					fenced("Why it runs again", why ?? "An earlier step changed what you worked from: read it again."),
-					said.length === 0 ? "" : fenced("What the person said since", said.join("\n\n")),
-				]
-					.filter((part) => part !== "")
-					.join("\n\n");
-	let answer;
-	let problems;
-	let texts = {};
+	const last = chat.head;
 
 	chat.notes = state.notes.length;
 	chat.head = before;
 
-	for (let turn = 1; turn <= 2; turn++) {
-		const reply = await chat.session.ask(prompt);
+	if (known === undefined) return briefOf(step, place, inputs) + (why === undefined ? "" : `\n\n${fenced("Why this step runs now", why)}`);
 
-		answer = lastObject(reply);
+	return [
+		"Your step runs again in this chat, with the same rules. What you gave before is out of date: do the work that the text below asks for, give each of your texts again in full, and end with the whole JSON object.",
+		`${place}${last && last !== before ? ` In your last turn, HEAD was ${last}.` : ""}`,
+		...inputs,
+		fenced("Why it runs again", why ?? "An earlier step changed what you worked from: read it again."),
+		said.length === 0 ? "" : fenced("What the person said since", said.join("\n\n")),
+	]
+		.filter((part) => part !== "")
+		.join("\n\n");
+}
+
+/** One turn of a step, and one more when its answer is not what it must be. With `settle`, a turn that fails is a result. */
+async function turnsOf(step, prompt, settle) {
+	const repairs = [];
+	let texts = {};
+
+	for (let next = prompt; ; ) {
+		const reply = await state.chats[step.id].session.ask(next, { settle });
+
+		if (reply?.error !== undefined) return { repairs, texts, failed: reply.error };
+		const answer = lastObject(reply);
+
 		// A repair may give only what was missing.
 		texts = { ...texts, ...textsOf(reply) };
-		problems = problemsOf(step, answer, texts);
+		const problems = problemsOf(step, answer, texts);
 
-		if (problems.length === 0) break;
-		log(`${step.id}: ${short(oneLine(problems.join("; ")), 200)}`);
-		prompt = `Your step is not complete:\n- ${problems.join("\n- ")}\n\nRepair that, and end your reply with the whole JSON object again.`;
+		if (problems.length === 0) return { repairs, texts, answer };
+		repairs.push(problems.join("; "));
+		if (repairs.length === 2) return { repairs, texts };
+		next = `Your step is not complete:\n- ${problems.join("\n- ")}\n\nRepair that, and end your reply with the whole JSON object again.`;
 	}
+}
+
+/** The agent of a step, and at the same time the one beside it. The step passes when both do. */
+async function runAgents(step, why) {
+	const group = groupOf(step);
+	const together = group.length > 1;
+	const before = await headOf();
+	const place = await placeOf();
+	// Both get what the last round found, so that each knows of the other's findings.
+	const prompts = group.map((one) => promptOf(one, before, place, why ?? (together ? state.found : undefined)));
+	// Only the turns run at once: a restart finds each again by its prompt, and two equal commands it could mix up.
+	const ends = await parallel(group.map((one, n) => () => turnsOf(one, prompts[n], together)));
+
+	for (const [n, { repairs }] of ends.entries()) for (const each of repairs) log(`${group[n].id}: ${short(oneLine(each), 200)}`);
+	// The chat of a turn that failed may never have begun, and then the next turn needs the whole brief.
+	for (const [n, { failed }] of ends.entries()) if (failed !== undefined) delete state.chats[group[n].id];
 
 	if (step.id !== "build") {
-		if ((await branchOf()) !== (state.branch ?? state.given)) return end("blocked", `${step.id} left the branch ${state.branch ?? state.given}; look at ${cwd}`);
+		if ((await branchOf()) !== (state.branch ?? state.given)) return end("blocked", `${group.map(({ id }) => id).join(" or ")} left the branch ${state.branch ?? state.given}; look at ${cwd}`);
+		const same = !together || (await ok(["sh", "-c", '[ "$(git rev-parse HEAD)" = "$1" ] && git diff --quiet HEAD', "same", before]));
+
 		await restore(before);
+		// One of them may have passed what the other had made of it.
+		if (!same) return back("the directory was changed while two agents worked in it, so nothing that they found counts: change nothing in it", step.id);
 	}
 
-	if (problems.length > 0) return back(`${step.id} did not end as it must: ${problems.join("; ")}`);
-	if (answer.status === "failed") return back(answer.summary, step.back);
+	const results = ends.map(({ repairs, failed, answer }, n) => {
+		if (failed !== undefined) return back(`${group[n].id} failed: ${failed}`);
+		if (answer === undefined) return back(`${group[n].id} did not end as it must: ${repairs.at(-1)}`);
 
-	for (const { name, isFile } of outs(step)) if (isFile && texts[name] !== undefined) state.texts[name] = texts[name];
+		return answer.status === "failed" ? back(answer.summary, step.back) : { out: answer };
+	});
 
-	return { out: answer };
+	for (const [n, one] of group.entries()) if (results[n].out) for (const { name, isFile } of outs(one)) if (isFile && ends[n].texts[name] !== undefined) state.texts[name] = ends[n].texts[name];
+
+	if (!together) return results[0];
+	const found = results.flatMap(({ out }, n) => (out && out.verdict !== "pass" ? [{ to: step.goto.verdict[out.verdict], text: `${group[n].id}: ${reasonOf(group[n], out)}` }] : []));
+	const lost = results.flatMap((result) => (result.back ? [result.back.reason] : []));
+
+	// What one of them found goes on, also when the other one failed: both run again after it.
+	if (found.length > 0) {
+		for (const each of lost) log(short(oneLine(each), 200));
+		state.found = found.map(({ text }) => text).join("\n\n");
+
+		return back(state.found, found.map(({ to }) => to).toSorted((a, b) => find(a) - find(b))[0]);
+	}
+
+	if (lost.length > 0) return back(lost.join("\n\n"));
+
+	state.found = undefined;
+	// The loop keeps that of the step itself.
+	for (const [n, one] of group.entries()) if (n > 0) keep(one, results[n].out);
+
+	return results[0];
 }
 
 // --- the steps of the host
@@ -333,6 +403,7 @@ const HOST = {
 		const reviewed = await headOf();
 
 		if (reviewed !== state.passed) return end("blocked", "The commit is not the one that the review passed");
+		if (state.base.local) return end("done", `No pull request: the change stays on this machine, on ${state.branch} in ${cwd}`, state.summaries.review, state.summaries.verify, `Goal check: ${state.out.criteria}`);
 		await fetchBase();
 
 		// A first try may have stopped in the middle, so this starts again from the reviewed commit.
@@ -360,13 +431,13 @@ const HOST = {
 		// One command, so that a repeat finds the pull request that the first try opened.
 		const open = `gh pr list --head "$1" --state open --json url --jq '.[0].url // empty'`;
 		const url = await sh(
-			["sh", "-c", `url=$(${open}) || exit; [ -n "$url" ] || url=$(gh pr create --draft --head "$1" --base "$2" --title "$3" --body "$4") || url=$(${open}); [ -n "$url" ] && echo "$url"`, "pr", state.branch, state.base.name, quiet(short(oneLine(state.out.title) || subjectOf(args.task), 200)), quiet(short(state.texts["pr.md"], 60000))],
+			["sh", "-c", `url=$(${open}) || exit; [ -n "$url" ] || url=$(gh pr create --draft --head "$1" --base "$2" --title "$3" --body "$4") || url=$(${open}); [ -n "$url" ] && echo "$url"`, "pr", state.branch, state.base.name, quiet(short(oneLine(state.out.title) || subjectOf(args.task), 200)), quiet(short(`${state.texts["pr.md"]}\n\n${state.texts["notes.md"]}`, 60000))],
 			{ settle: true },
 		);
 
 		if (url.error !== undefined) return back(`GitHub refused the pull request: ${url.error}`);
 
-		return end("done", `Draft pull request: ${url.split("\n").at(-1)}`, state.summaries.review, `Goal check: ${state.out.criteria}`);
+		return end("done", `Draft pull request: ${url.split("\n").at(-1)}`, state.summaries.review, state.summaries.verify, `Goal check: ${state.out.criteria}`);
 	},
 };
 
@@ -427,6 +498,8 @@ async function needsYou(step, at, reason, to) {
 // --- the run
 
 phase("prepare");
+// The page of a run reads this line: nothing else says which model a step has.
+log(`Models: ${steps.filter((step) => step.model !== undefined).map((step) => `${step.id} ${modelOf(step)}`).join(", ")}`);
 const stopped = await prepare();
 
 if (stopped !== undefined) return stopped;
@@ -457,7 +530,7 @@ for (let count = 1; at < steps.length; count++) {
 	// Nothing is built that the person did not approve, but for a quick change, which `check` measures.
 	if (step.id === "build" && state.out.kind !== "quick" && state.approved !== state.texts["plan.md"]) return end("blocked", "Nobody approved this plan");
 
-	const result = step.gate ? await askGate(step, at) : step.charter ? await runAgent(step, why) : await HOST[step.id](step);
+	const result = step.gate ? await askGate(step, at) : step.charter ? await runAgents(step, why) : await HOST[step.id](step);
 
 	if (result.report !== undefined) return result;
 	let sent = result.back;
@@ -467,9 +540,7 @@ for (let count = 1; at < steps.length; count++) {
 	if (sent === undefined) {
 		const { out } = result;
 
-		if (out.summary) state.summaries[step.id] = short(oneLine(out.summary), 600);
-
-		if (asks(out)) {
+		if (asks(step, out)) {
 			state.asks[step.id] = (state.asks[step.id] ?? 0) + 1;
 
 			if (state.asks[step.id] > MOST_ASKS) return end("blocked", `${step.id} asked ${MOST_ASKS} times and still asks: ${out.ask}`);
@@ -483,7 +554,7 @@ for (let count = 1; at < steps.length; count++) {
 			continue;
 		}
 
-		for (const { name } of step.charter ? outs(step) : []) if (out[name] !== undefined) state.out[name] = out[name];
+		keep(step, out);
 		if (step.id === "review" && out.verdict === "pass") state.passed = await headOf();
 
 		if (step.id === "plan" && state.branch === undefined && ["quick", "change"].includes(out.kind)) {
@@ -498,11 +569,11 @@ for (let count = 1; at < steps.length; count++) {
 		if (to === "end") return end("done", state.texts["plan.md"]);
 
 		if (to === undefined || find(to) > at) {
-			at = to === undefined ? at + 1 : find(to);
+			at = to === undefined ? at + groupOf(step).length : find(to);
 			continue;
 		}
 
-		sent = { to, reason: [out.summary, state.texts[outs(step)[0].name]].filter(isText).join("\n\n") };
+		sent = { to, reason: reasonOf(step, out) };
 	}
 
 	log(`${step.id}: ${short(oneLine(sent.reason), 200)}`);

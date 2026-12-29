@@ -2,6 +2,13 @@
 
 Decisions about workflows' tooling and checks, the upkeep log, and gaps that are known but not yet fixed. Newest first.
 
+## 2026-12-29: `roam/`: review and goal check at the same time, and the page
+
+- Code review and goal check are two Fable agents of one step, side by side (owner, 2026-12-29). It costs one more agent a round and saves the time of the shorter one. First live run: plan 30 s, build 18 s, checks 17 s, both reviews 38 s, a draft pull request after about 2 minutes.
+- Each step's model can be given at the start, and a change can stay on the machine (`local`, or no remote).
+- The page `needs-you/` lives here, because it follows the words and steps of `task`: both change in one pull request. It replaces the Threads plugin of dbachelder on the owner's Pi Roam.
+- Known gaps: the workflow's tests run in Node, not in Thermoloop. One page test timed out once while all files ran at the same time; the cause is not known, and it has passed since.
+
 ## 2026-12-29: `roam/`, one workflow for Pi Roam
 
 - One workflow, `task`, instead of a port of the recipes (owner, 2026-12-29: consolidate, cheaper and faster without losing quality, Fable for reviews). It has its own YAML, because the recipes' contracts and artifact folders belong to the orchestrator engine. If the trial holds, decide whether the common set in `config/` follows it; until then the recipes and `t3/` stay as they are.

@@ -5,6 +5,8 @@
 #   in, out   `<name>.md` is a text, in the brief or in the reply; other values come in the JSON at the end of the reply
 #   when      a text or value that is only needed with these values
 #   goto      the next step, by the value of an out; else the next one in the list. An earlier step gets the reason
+#   beside    this agent works at the same time as the one of the step right before, on the same commit; that step
+#             passes when both do, and its goto, back and tries count for both
 #   back      where a failure, or a person's change at a gate, goes; without it a person is asked
 #   tries     how often a step can run before its next failure goes to a person (3)
 name: task
@@ -108,32 +110,53 @@ steps:
 
   - id: review
     model: fable
-    skills: [code-reviewer, qa-tester]
+    skills: [code-reviewer]
     in: [plan.md]
     out:
       review.md: {}
-      pr.md: { when: { verdict: pass } }
+      notes.md: { when: { verdict: pass } }
       verdict: { values: [pass, needs_work, replan] }
-      criteria: { about: "the goal check on this commit: `<criteria that hold>/<all criteria>`" }
     tries: 4
     goto: { verdict: { needs_work: build, replan: plan } }
     charter: |
       # Review the change
 
-      Review the committed change, `git diff <start commit> HEAD`, with the skill's lenses, against the request and `plan.md`. What the workflow ran on this commit is below: don't run all of it again if it passed.
+      Review the committed change, `git diff <start commit> HEAD`, with the skill's lenses, against the request, `plan.md` and the rules in the repository's `AGENTS.md`. It holds nothing that the plan does not need.
 
-      Then do the goal check, because nobody does it after you. Trust no summary:
-
-      - Each numbered acceptance criterion holds, shown by a command that you run now.
-      - A test of changed behaviour, and the guard of a `pattern` finding, fails without the change. Try one in a throwaway worktree outside this directory, with only the test copied in, and remove the worktree.
-      - The change breaks no rule in the repository's `AGENTS.md`, and holds nothing that the plan does not need.
-      - For something that a person sees on a screen, use the `qa-tester` skill and a browser if there is one. If there is none, that is an open issue, not a failure.
+      At the same moment, in the same directory, somebody else runs the goal check: each acceptance criterion, and whether the tests fail without the change. So here you only read, whatever the skill says about running probes: run no tests and no servers, and change no file, branch or commit. A break that you suspect is a finding, with the input that would show it. The workflow gives the findings of both to the developer together.
 
       `review.md` is the review. What the developer can settle is `needs_work`; what can't be checked on this machine is an open issue. The skill's `incomplete` is one of these two. `replan` is only for a `quick` change that turns out to do more, or something else, than the request says in full: a person must then see a plan first.
 
-      In a later round, read the diff since the commit that you reviewed last: the fixes, their guards and what they broke. Then run the whole goal check again on the new commit: a `pass` counts for that commit only.
+      In a later round, read the diff since the commit that you reviewed last: the fixes, their guards and what they broke.
 
-      On `pass`, give also `pr.md`, the text of the pull request, for a person who reads it once: `## Summary`, `## Acceptance criteria` (one line each with the command and its result), `## Open issues` (or "None"). If a round before this one found a defect, or the person asked for a change, add `## To keep`: for each mistake that could come back, the guard that now stops it, or the one line that you propose for the repository's `AGENTS.md`. The person decides about that line; nobody adds it now. No secrets, and no paths of this machine.
+      On `pass`, give also `notes.md`, the end of the pull request's text, for a person who reads it once: `## Open issues` (or "None"). If a round before this one found a defect, by you or by the goal check, or the person asked for a change, add `## To keep`: for each mistake that could come back, the guard that now stops it, or the one line that you propose for the repository's `AGENTS.md`. The person decides about that line; nobody adds it now. No secrets, and no paths of this machine.
+
+  - id: verify
+    beside: review
+    model: fable
+    skills: [qa-tester]
+    in: [plan.md]
+    out:
+      verify.md: { when: { verdict: needs_work } }
+      pr.md: { when: { verdict: pass } }
+      verdict: { values: [pass, needs_work] }
+      criteria: { about: "the goal check on this commit: `<criteria that hold>/<all criteria>`" }
+    charter: |
+      # The goal check
+
+      Find out whether the committed change, `git diff <start commit> HEAD`, does what `plan.md` promises. Nobody does it after you. Trust no summary. What the workflow ran on this commit is below: don't run all of it again if it passed.
+
+      - Each numbered acceptance criterion holds, shown by a command that you run now.
+      - A test of changed behaviour, and the guard of a `pattern` finding, fails without the change.
+      - For something that a person sees on a screen, use the `qa-tester` skill and a browser if there is one. If there is none, check the criterion by its tests or the page's text, count it by that, and say under it that nobody saw it on a screen.
+
+      At the same moment, in the same directory, somebody else reads the code for its review. So change no file that Git tracks there, and no branch, commit or stash, not even for a moment: else nothing that either of you found counts. What needs another state of the code, such as a test without the change, goes in a throwaway worktree outside this directory; remove it after. Use free ports, and stop what you start.
+
+      `needs_work` is for a criterion that does not hold, or a test that proves nothing: `verify.md` says for each one what you ran, what came out and what should have. The quality of the code is the other reviewer's.
+
+      In a later round, run the whole goal check again on the new commit: a `pass` counts for that commit only.
+
+      On `pass`, give also `pr.md`, the beginning of the pull request's text, for a person who reads it once: `## Summary` and `## Acceptance criteria` (one line each with the command and its result, or why it could not be checked here). The workflow adds the open issues of the review below it. No secrets, and no paths of this machine.
 
   - id: ship
     back: build
