@@ -505,7 +505,7 @@ const HOST = {
 
 		// The agents' machine has no GitHub login on purpose: the work is done, the person pushes, and the run says how.
 		if (!(await ok(["gh", "auth", "status"])))
-			return end("done", `Ready to push: the reviewed commit ${commit.slice(0, 12)} is on ${state.branch} in ${cwd}. This machine has no GitHub login on purpose: do not log in here. Push it from your own clone, with your own credentials: \`git fetch <this machine>:${cwd} ${commit} && git push origin ${commit}:refs/heads/${state.branch}\`, then \`gh pr create --draft --head ${state.branch} --base ${state.base.name}\`.`, state.summaries.review, state.summaries.verify, `Goal check: ${state.out.criteria}`);
+			return end("done", `Ready to push: the reviewed commit ${commit.slice(0, 12)} is on ${state.branch} in ${cwd}. This machine has no GitHub login on purpose: do not log in here. Push it from your own clone, with your own credentials: \`git fetch <this machine>:${cwd} ${commit} && git push origin ${commit}:refs/heads/${state.branch}\`, then \`gh pr create --draft --fill --head ${state.branch} --base ${state.base.name}\`.`, state.summaries.review, state.summaries.verify, `Goal check: ${state.out.criteria}`);
 		const pushed = await sh(["git", "push", "-q", "origin", `${commit}:refs/heads/${state.branch}`], { settle: true });
 
 		if (pushed.error !== undefined) return back(`GitHub refused the push: ${pushed.error}`);

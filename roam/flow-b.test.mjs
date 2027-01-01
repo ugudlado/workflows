@@ -69,7 +69,7 @@ test("under way, a bad ticket, no identity, a moved start: stopped, nothing push
 test("a branch that the person gave is kept; GitHub not logged in: ready to push, nothing pushed, nobody asked", async () => {
   const p = place({ branch: "mine" }); const r = await go(p, { agents: quick }); is(r, "done"); assert.ok(remote(p).includes("mine")); assert.match(pr(p), /--base\nmain\n/);
   const q = place(); rmSync(`${q.root}/in`); const s = await go(q, { agents: quick }); const head = q.g(q.cwd, "rev-parse", "HEAD"); const branch = q.g(q.cwd, "branch", "--show-current");
-  is(s, "done", new RegExp(`^Ready to push: the reviewed commit ${head.slice(0, 12)} is on ${branch} in .*do not log in here.*git fetch <this machine>:\\S+ ${head} && git push origin ${head}:refs/heads/${branch}\`, then \`gh pr create --draft --head ${branch} --base main\``));
+  is(s, "done", new RegExp(`^Ready to push: the reviewed commit ${head.slice(0, 12)} is on ${branch} in .*do not log in here.*git fetch <this machine>:\\S+ ${head} && git push origin ${head}:refs/heads/${branch}\`, then \`gh pr create --draft --fill --head ${branch} --base main\``));
   assert.deepEqual(s.said.questions, []); assert.deepEqual(remote(q), ["main"]); assert.ok(!existsSync(`${q.root}/pr`));
 });
 test("the base moved and the push fails: again goes on, with the same change", async () => {
