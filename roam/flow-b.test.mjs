@@ -66,9 +66,11 @@ test("under way, a bad ticket, no identity, a moved start: stopped, nothing push
   const i = place(); i.g(i.repo, "config", "--unset", "user.email"); is(await go(i, { agents: no }), "stopped", /no identity/);
   const m = place(); m.g(m.cwd, "commit", "-q", "--allow-empty", "-m", "mine"); is(await go(m, { agents: { plan: [none] } }), "stopped", /not on the commit/);
 });
-test("a branch that the person gave is kept; GitHub not logged in: asks, goes on after the login", async () => {
-  const p = place({ branch: "mine" }); rmSync(`${p.root}/in`); const r = await go(p, { agents: quick, answers: [() => { writeFileSync(`${p.root}/in`, ""); return "Go "; }] }); is(r, "done"); assert.ok(remote(p).includes("mine")); assert.match(pr(p), /--base\nmain\n/);
-  const q = place(); rmSync(`${q.root}/in`); is(await go(q, { agents: quick, answers: ["no"] }), "stopped", /Not pushed/); assert.deepEqual(remote(q), ["main"]);
+test("a branch that the person gave is kept; GitHub not logged in: ready to push, nothing pushed, nobody asked", async () => {
+  const p = place({ branch: "mine" }); const r = await go(p, { agents: quick }); is(r, "done"); assert.ok(remote(p).includes("mine")); assert.match(pr(p), /--base\nmain\n/);
+  const q = place(); rmSync(`${q.root}/in`); const s = await go(q, { agents: quick }); const head = q.g(q.cwd, "rev-parse", "HEAD"); const branch = q.g(q.cwd, "branch", "--show-current");
+  is(s, "blocked", new RegExp(`^Ready to push: the reviewed commit ${head.slice(0, 12)} is on ${branch} in .*push origin ${head}:refs/heads/${branch}\`, then \`gh pr create --draft --head ${branch} --base main\``));
+  assert.deepEqual(s.said.questions, []); assert.deepEqual(remote(q), ["main"]); assert.ok(!existsSync(`${q.root}/pr`));
 });
 test("the base moved and the push fails: again goes on, with the same change", async () => {
   let once = 0; const p = place(); const hook = `${p.root}/origin.git/hooks/pre-receive`;

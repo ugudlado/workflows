@@ -441,15 +441,6 @@ async function failing(commit) {
 	return undefined;
 }
 
-/** Waits until GitHub is logged in. False when the person ends the run. */
-async function loggedIn() {
-	while (!(await ok(["gh", "auth", "status"]))) {
-		if (plainWord(await input('GitHub is not logged in on the agents\' machine. Log in there with `gh auth login`, then answer "go". Any other answer ends the run.')) !== "go") return false;
-	}
-
-	return true;
-}
-
 const HOST = {
 	/** Commits what `build` left, and runs what decides without a model whether it is worth a review. */
 	check: async (step) => {
@@ -512,7 +503,9 @@ const HOST = {
 		// The same change on a newer base, so that this step can run again when GitHub refuses something.
 		state.passed = commit;
 
-		if (!(await loggedIn())) return end("stopped", `Not pushed: GitHub is not logged in. The change is on ${state.branch} in ${cwd}`);
+		// The agents' machine has no GitHub login on purpose: the person pushes, and the run says how.
+		if (!(await ok(["gh", "auth", "status"])))
+			return end("blocked", `Ready to push: the reviewed commit ${commit.slice(0, 12)} is on ${state.branch} in ${cwd}. This machine has no GitHub login, so push it and open the draft pull request yourself: \`git -C ${cwd} push origin ${commit}:refs/heads/${state.branch}\`, then \`gh pr create --draft --head ${state.branch} --base ${state.base.name}\` in a clone of the repository.`, state.summaries.review, state.summaries.verify, `Goal check: ${state.out.criteria}`);
 		const pushed = await sh(["git", "push", "-q", "origin", `${commit}:refs/heads/${state.branch}`], { settle: true });
 
 		if (pushed.error !== undefined) return back(`GitHub refused the push: ${pushed.error}`);
